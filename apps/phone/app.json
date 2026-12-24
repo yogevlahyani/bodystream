@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Watch data",
+    "slug": "watch-data",
+    "version": "0.1.0",
+    "scheme": "watchdata",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["android", "ios"],
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "ventures.mindware.watchdata.phone",
+      "allowBackup": false,
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#0E3B43" }
+    },
+    "ios": { "bundleIdentifier": "ventures.mindware.watchdata.phone" },
+    "plugins": ["expo-secure-store"]
+  }
+}

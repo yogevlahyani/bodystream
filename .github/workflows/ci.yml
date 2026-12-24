@@ -44,6 +44,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm --filter @watch-data/phone bundle
 
   watch:
     name: Watch app
@@ -67,7 +68,7 @@ jobs:
           path: apps/watch/app/build/outputs/apk/demo/debug/*.apk
 
   end-to-end:
-    name: Watch code against the real server
+    name: Watch and phone code against the real server
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -75,14 +76,7 @@ jobs:
       WATCH_DATA_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -f apps/api/Dockerfile -t api .
-      - run: docker compose up -d --wait postgres && docker compose up -d s3
-      - name: Migrate and start the server
-        run: |
-          sed "s/^SIGNUP_CODE=.*/SIGNUP_CODE=$SIGNUP_CODE/" apps/api/.env.example > /tmp/env
-          docker run --rm --network host --env-file /tmp/env api node dist/migrate.js
-          docker run -d --name api --network host --env-file /tmp/env api
-          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS localhost:3000/health
+      - run: .github/start-server.sh
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -90,5 +84,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: ./gradlew :core:test --tests '*ServerTest'
         working-directory: apps/watch
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @watch-data/phone test server.test.ts
+        env:
+          EXPO_PUBLIC_API_URL: http://localhost:3000
       - if: failure()
         run: docker logs api; docker compose logs s3 | tail -50
