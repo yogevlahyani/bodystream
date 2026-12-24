@@ -1,4 +1,4 @@
-package watchdata.app
+package bodystream.app
 
 import android.Manifest.permission.ACTIVITY_RECOGNITION
 import android.Manifest.permission.BODY_SENSORS
@@ -21,9 +21,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.IOException
 import kotlin.concurrent.thread
-import watchdata.core.PairingCode
-import watchdata.core.PairingFailed
-import watchdata.core.Server
+import bodystream.core.PairingCode
+import bodystream.core.PairingFailed
+import bodystream.core.Server
 
 /** One scrolling screen: what is going on, and a few buttons. */
 class MainActivity : Activity() {

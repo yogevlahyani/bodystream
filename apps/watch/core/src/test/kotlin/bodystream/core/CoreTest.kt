@@ -1,4 +1,4 @@
-package watchdata.core
+package bodystream.core
 
 import com.sun.net.httpserver.HttpServer
 import java.io.File

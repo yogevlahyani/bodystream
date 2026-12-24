@@ -1,4 +1,4 @@
-package watchdata.app
+package bodystream.app
 
 import android.content.Context
 import androidx.work.Constraints
@@ -14,8 +14,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import watchdata.core.Server
-import watchdata.core.uploadAll
+import bodystream.core.Server
+import bodystream.core.uploadAll
 
 /** Sends waiting blocks. Android runs it when there is a network, also while the app is closed. */
 class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {

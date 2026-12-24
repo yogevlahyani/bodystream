@@ -1,4 +1,4 @@
-/** The app's own login and pairing code against a running server. Needs WATCH_DATA_URL. */
+/** The app's own login and pairing code against a running server. Needs BODYSTREAM_URL. */
 import { getDays, getDevices, pairWatch, removeDevice } from '../src/api';
 import { API_URL, auth } from '../src/auth';
 
@@ -14,9 +14,9 @@ jest.mock('expo-secure-store', () => {
 });
 
 // What it returns in an installed app. In Jest there is no app to read the scheme from.
-jest.mock('expo-linking', () => ({ createURL: () => 'watchdata://' }));
+jest.mock('expo-linking', () => ({ createURL: () => 'bodystream://' }));
 
-const describeWithServer = process.env.WATCH_DATA_URL ? describe : describe.skip;
+const describeWithServer = process.env.BODYSTREAM_URL ? describe : describe.skip;
 
 describeWithServer('with a server', () => {
   const post = async (path: string, body: object, token?: string) => {

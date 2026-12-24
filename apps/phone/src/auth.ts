@@ -8,7 +8,7 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3000'
 export const auth = createAuthClient({
   baseURL: API_URL,
   plugins: [
-    expoClient({ scheme: 'watchdata', storagePrefix: 'watchdata', storage: SecureStore }),
+    expoClient({ scheme: 'bodystream', storagePrefix: 'bodystream', storage: SecureStore }),
     deviceAuthorizationClient(),
   ],
 });

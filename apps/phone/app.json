@@ -1,19 +1,19 @@
 {
   "expo": {
-    "name": "Watch data",
-    "slug": "watch-data",
+    "name": "Bodystream",
+    "slug": "bodystream",
     "version": "0.1.0",
-    "scheme": "watchdata",
+    "scheme": "bodystream",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "platforms": ["android", "ios"],
     "icon": "./assets/icon.png",
     "android": {
-      "package": "io.github.yogevlahyani.watchdata.phone",
+      "package": "io.github.yogevlahyani.bodystream.phone",
       "allowBackup": false,
       "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#0E3B43" }
     },
-    "ios": { "bundleIdentifier": "io.github.yogevlahyani.watchdata.phone" },
+    "ios": { "bundleIdentifier": "io.github.yogevlahyani.bodystream.phone" },
     "plugins": ["expo-secure-store"]
   }
 }

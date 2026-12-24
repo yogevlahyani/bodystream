@@ -50,7 +50,7 @@ export function Home({ email }: { email: string }) {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
-      <Title>Watch data</Title>
+      <Title>Bodystream</Title>
       <Problem>{problem}</Problem>
 
       {devices.map((device) => (
@@ -103,7 +103,7 @@ function Pair({ onPaired }: { onPaired: () => Promise<void> }) {
     <Card>
       <Heading>Pair a watch</Heading>
       <Quiet>
-        Open Watch data on the watch, press Pair with phone, and type the code it shows. Only type a
+        Open Bodystream on the watch, press Pair with phone, and type the code it shows. Only type a
         code from a watch that you are holding: whoever has that watch can add data to your account.
       </Quiet>
       <Field label="Code" value={code} onChangeText={setCode} autoCapitalize="characters" />

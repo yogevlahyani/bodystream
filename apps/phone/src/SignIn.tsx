@@ -27,7 +27,7 @@ export function SignIn() {
 
   return (
     <Screen>
-      <Title>Watch data</Title>
+      <Title>Bodystream</Title>
       <Quiet>The raw signals from your watch, on your own server.</Quiet>
       <Card>
         <Field

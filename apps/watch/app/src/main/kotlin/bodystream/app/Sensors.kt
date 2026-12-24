@@ -1,8 +1,8 @@
-package watchdata.app
+package bodystream.app
 
-import watchdata.core.ColumnType.FLOAT
-import watchdata.core.ColumnType.INT
-import watchdata.core.Stream
+import bodystream.core.ColumnType.FLOAT
+import bodystream.core.ColumnType.INT
+import bodystream.core.Stream
 
 /** Everything the watch can record. The README explains each column. */
 object Streams {

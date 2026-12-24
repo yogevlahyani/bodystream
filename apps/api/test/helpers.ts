@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { encodeBlock } from '@watch-data/blocks';
+import { encodeBlock } from '@bodystream/blocks';
 import { Client } from 'pg';
 import request from 'supertest';
 import { createApp } from '../src/app.js';

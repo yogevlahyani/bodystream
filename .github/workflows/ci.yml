@@ -44,7 +44,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm --filter @watch-data/phone bundle
+      - run: pnpm --filter @bodystream/phone bundle
 
   watch:
     name: Watch app
@@ -73,7 +73,7 @@ jobs:
     timeout-minutes: 15
     env:
       SIGNUP_CODE: ci
-      WATCH_DATA_URL: http://localhost:3000
+      BODYSTREAM_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v5
       - run: .github/start-server.sh
@@ -90,7 +90,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @watch-data/phone test server.test.ts
+      - run: pnpm --filter @bodystream/phone test server.test.ts
         env:
           EXPO_PUBLIC_API_URL: http://localhost:3000
       - if: failure()

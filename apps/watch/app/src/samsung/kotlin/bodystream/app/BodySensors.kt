@@ -1,4 +1,4 @@
-package watchdata.app
+package bodystream.app
 
 import android.content.Context
 import android.os.Handler
@@ -11,8 +11,8 @@ import com.samsung.android.service.health.tracking.data.DataPoint
 import com.samsung.android.service.health.tracking.data.HealthTrackerType
 import com.samsung.android.service.health.tracking.data.PpgType
 import com.samsung.android.service.health.tracking.data.ValueKey
-import watchdata.core.NO_FLOAT
-import watchdata.core.NO_INT
+import bodystream.core.NO_FLOAT
+import bodystream.core.NO_INT
 
 internal val EXTRA_PERMISSIONS =
     listOf("com.samsung.android.hardware.sensormanager.permission.READ_ADDITIONAL_HEALTH_DATA")

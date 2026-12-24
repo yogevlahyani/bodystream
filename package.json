@@ -1,5 +1,5 @@
 {
-  "name": "watch-data",
+  "name": "bodystream",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --filter=@watch-data/api",
+    "dev": "turbo run dev --filter=@bodystream/api",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",

@@ -8,18 +8,18 @@ fun setting(name: String, default: String): String =
     providers.gradleProperty(name).orElse(default).get()
 
 android {
-    namespace = "watchdata.app"
+    namespace = "bodystream.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.yogevlahyani.watchdata"
+        applicationId = "io.github.yogevlahyani.bodystream"
         minSdk = 33
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 10.0.2.2 is the computer that runs the emulator.
-        val server = setting("watchdata.server", "http://10.0.2.2:3000")
+        val server = setting("bodystream.server", "http://10.0.2.2:3000")
         buildConfigField("String", "SERVER_URL", "\"$server\"")
     }
 

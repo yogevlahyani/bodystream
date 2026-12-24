@@ -25,5 +25,5 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("passed", "skipped", "failed") }
     // Set these to run ServerTest against a real server.
-    inputs.property("server", providers.environmentVariable("WATCH_DATA_URL").orElse(""))
+    inputs.property("server", providers.environmentVariable("BODYSTREAM_URL").orElse(""))
 }
