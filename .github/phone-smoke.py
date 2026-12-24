@@ -7,7 +7,7 @@ def nodes():
         except ET.ParseError: time.sleep(1)
 def find(label,secs=40):
     for _ in range(secs//2):
-        for n in nodes() or []:
+        for n in reversed(nodes() or []):
             if re.fullmatch(label,n["text"]) or re.fullmatch(label,n["content-desc"]):
                 a,b,c,d=map(int,re.findall(r"\d+",n["bounds"])); return (a+c)//2,(b+d)//2
         time.sleep(1)
