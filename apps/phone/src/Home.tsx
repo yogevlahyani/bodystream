@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, RefreshControl } from 'react-native';
 import { type Day, type Device, getDays, getDevices, pairWatch, removeDevice } from './api';
-import { auth } from './auth';
+import { auth, getServer } from './auth';
 import { ago, dayLines, dayName, megabytes } from './format';
 import { Button, Card, Field, Heading, Problem, Quiet, Row, Screen, Title } from './ui';
 
@@ -120,15 +120,21 @@ function Account({ email }: { email: string }) {
   const [problem, setProblem] = useState('');
 
   async function deleteAll() {
-    const { error } = await auth.deleteUser({ password });
-    if (error) setProblem(error.message || "Can't reach the server");
-    else await auth.signOut();
+    try {
+      const { error } = await auth.deleteUser({ password });
+      if (error) setProblem(error.message || `The server answered ${error.status}`);
+      else await auth.signOut();
+    } catch {
+      setProblem("Can't reach the server");
+    }
   }
 
   return (
     <Card>
       <Heading>Account</Heading>
-      <Quiet>{email}</Quiet>
+      <Quiet>
+        {email} on {getServer()}
+      </Quiet>
       <Button kind="plain" label="Sign out" onPress={() => void auth.signOut()} />
       {deleting ? (
         <>

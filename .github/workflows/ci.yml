@@ -91,7 +91,5 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @bodystream/phone test server.test.ts
-        env:
-          EXPO_PUBLIC_API_URL: http://localhost:3000
       - if: failure()
         run: docker logs api; docker compose logs s3 | tail -50

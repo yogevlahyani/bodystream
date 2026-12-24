@@ -52,8 +52,21 @@ pnpm dev
 ```
 
 - **Tests:** `DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres pnpm test`. They make and drop their own databases.
-- **Phone app:** `pnpm --filter @bodystream/phone android`, with `EXPO_PUBLIC_API_URL` set as in `.env.example`.
+- **Phone app:** `cp apps/phone/.env.example apps/phone/.env`, then `pnpm --filter @bodystream/phone android`.
 - **Watch app without a watch:** `pnpm --filter @bodystream/watch install:demo` puts a version with made-up signals on a Wear OS emulator.
+
+## Put it on your phone
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs the app from this repo's [releases](https://github.com/yogevlahyani/bodystream/releases) and tells you when there is a new one. It needs a 64-bit Android phone.
+
+1. Install Obtainium.
+2. On the phone, open **[Add Bodystream to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/yogevlahyani/bodystream)**. Or press **Add App** in Obtainium and paste `https://github.com/yogevlahyani/bodystream`.
+3. Install it, and let Obtainium install apps when Android asks.
+4. In Bodystream, type the address of your server, which has to start with `https://`. For a new account you also need that server's sign-up code.
+
+The app has no server built in, so one download works with anyone's server.
+
+Obtainium runs on the phone and can't install or update the watch app. The next section covers that one.
 
 ## Put it on your watch
 
@@ -63,7 +76,9 @@ pnpm dev
 4. Install: `cd apps/watch && ./gradlew :app:installSamsungDebug -Pbodystream.server=https://YOUR-SERVER`
 5. On the watch, open **Bodystream**, press **Pair with phone** and type the code into the phone app. Then press **Record** and allow the sensors, choosing "all the time" when it asks.
 
-Anyone can have an account, but each watch needs steps 1 to 4. Handing out the watch app without them takes Samsung's partner program.
+To update the watch app, `git pull` and do step 4 again.
+
+Anyone can have an account, but each watch needs steps 1 to 4. The releases have no watch app, because Samsung has to approve and sign off an app with its SDK before anyone hands it out.
 
 ## Deploy
 
@@ -73,9 +88,19 @@ The server is one container (`apps/api/Dockerfile`, built from the repo root). I
 - **Health check:** `/health`
 - **Variables:** see `apps/api/.env.example`
 
-On Railway: a Postgres, a bucket and this repo in one project, with **Wait for CI** on, so that `main` goes live only after the tests pass. Then set the GitHub variable `API_URL` and run the **Phone APK** workflow for an app you can install.
+On Railway: a Postgres, a bucket and this repo in one project, with **Wait for CI** on, so that `main` goes live only after the tests pass.
 
 **Who can sign up:** only people who know `SIGNUP_CODE`. Change it at any time. Empty means nobody.
+
+## Release the phone app
+
+Every change to the phone app on `main` becomes a signed release by itself (`.github/workflows/release-phone.yml`). It needs a key, made once:
+
+1. In a clone of this repo, with [`gh`](https://cli.github.com) signed in, run `scripts/make-signing-key.sh`. It makes the key on your computer and puts it in the repo's secrets as `RELEASE_KEY` and `RELEASE_KEY_PASSWORD`.
+2. Keep a copy of both in your password manager. Android takes updates only from the same key, so without it everyone has to remove the app and install it again.
+3. In **Actions**, run **Phone release**. From then on it runs by itself.
+
+A fork needs its own key, and its own app id in `apps/phone/app.json`.
 
 ## Get your data out
 

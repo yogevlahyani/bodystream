@@ -1,0 +1,109 @@
+# Builds the phone app and publishes it as a GitHub release, which is where Obtainium looks.
+# On a pull request it does everything but publish, with a key that is thrown away.
+name: Phone release
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - apps/phone/**
+      - '!apps/phone/test/**'
+      - pnpm-lock.yaml
+      - scripts/make-signing-key.sh
+      - .github/workflows/release-phone.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-phone-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Android takes an update only if this number went up. It starts over if this file is renamed.
+  VERSION_CODE: ${{ github.run_number }}
+  APP_VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  # This job runs other people's packages, so it never gets the key.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @bodystream/phone test
+      - run: pnpm --filter @bodystream/phone exec expo prebuild --platform android --no-install
+      # Only for 64-bit phones, which keeps the build short.
+      - run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+        working-directory: apps/phone/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-apk
+          path: apps/phone/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+
+  release:
+    needs: build
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      APK: bodystream-phone-0.1.${{ github.run_number }}.apk
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: phone-apk
+      - name: Get the key
+        id: key
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            scripts/make-signing-key.sh "$RUNNER_TEMP/key"
+          elif [ -n "$RELEASE_KEY" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            mkdir "$RUNNER_TEMP/key"
+            printf %s "$RELEASE_KEY" > "$RUNNER_TEMP/key/RELEASE_KEY"
+            printf %s "$RELEASE_KEY_PASSWORD" > "$RUNNER_TEMP/key/RELEASE_KEY_PASSWORD"
+          else
+            echo "::warning::Nothing published: run scripts/make-signing-key.sh once, then run this workflow again."
+            exit 0
+          fi
+          base64 -d "$RUNNER_TEMP/key/RELEASE_KEY" > "$RUNNER_TEMP/key/key.p12"
+          echo ready=true >> "$GITHUB_OUTPUT"
+      - name: Sign
+        if: steps.key.outputs.ready
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/key/key.p12" --ks-type PKCS12 \
+            --ks-pass "file:$RUNNER_TEMP/key/RELEASE_KEY_PASSWORD" --out "$APK" app-release.apk
+          "$tools/apksigner" verify --print-certs "$APK" | tee certs
+          grep -q 'CN=bodystream$' certs
+          [ "$(grep -c 'certificate DN' certs)" = 1 ]
+          "$tools/aapt2" dump badging "$APK" | grep "^package: name='io.github.yogevlahyani.bodystream.phone' versionCode='$VERSION_CODE' versionName='$APP_VERSION'"
+      - name: Publish
+        if: steps.key.outputs.ready && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$APP_VERSION" "$APK" --target "$GITHUB_SHA" --generate-notes --latest
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/key"

@@ -5,7 +5,7 @@ import { auth } from '../src/auth';
 import { Home } from '../src/Home';
 
 jest.mock('../src/auth', () => ({
-  API_URL: 'http://test',
+  getServer: () => 'https://test',
   auth: { signOut: jest.fn(), deleteUser: jest.fn() },
 }));
 jest.mock('../src/api');
