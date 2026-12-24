@@ -310,7 +310,7 @@ describe('two people on one server', () => {
     await app.http.get(`/v1/blocks/${anaBlock}`).set(ana).expect(200);
   });
 
-  test("Ben can't see, change or remove Ana's labels, not even through his watch", async () => {
+  test("Ben can't see, change or remove Ana's labels, not even through a watch", async () => {
     const id = 'd5f3a1a0-9c1b-4a57-8f53-1b0c7d1e2f30';
     const mine = { name: 'Walk', startsAt: new Date(now).toISOString(), endsAt: null };
     await app.http.put(`/v1/labels/${id}`).set(ana).send(mine).expect(200);

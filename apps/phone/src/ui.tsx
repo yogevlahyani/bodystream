@@ -101,10 +101,72 @@ export const Problem = ({ children }: PropsWithChildren) =>
   ) : null;
 
 /** Without a value the row stays, so that a missing sensor doesn't go unnoticed. */
-export const Row = ({ label, value }: { label: string; value: string | null }) => (
-  <View style={styles.row} accessible accessibilityLabel={`${label}: ${value ?? 'nothing'}`}>
-    <Text style={[styles.body, value === null && styles.missing]}>{label}</Text>
-    <Text style={[styles.value, value === null && styles.missing]}>{value ?? 'Nothing'}</Text>
+export function Row({
+  label,
+  value,
+  onPress,
+  open,
+}: {
+  label: string;
+  value: string | null;
+  onPress?: () => void;
+  open?: boolean;
+}) {
+  const words = [styles.body, value === null && styles.missing];
+  return (
+    <Pressable
+      accessible
+      accessibilityLabel={`${label}: ${value ?? 'nothing'}`}
+      {...(onPress && { accessibilityRole: 'button', accessibilityState: { expanded: !!open } })}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.faded]}
+    >
+      <Text style={[words, styles.rowLabel]}>{label}</Text>
+      <Text style={[words, value !== null && styles.value]}>{value ?? 'Nothing'}</Text>
+      {onPress && <Text style={styles.arrow}>{open ? '⌃' : '⌄'}</Text>}
+    </Pressable>
+  );
+}
+
+/** Rows that belong to the row above them. */
+export const Inside = ({ children }: PropsWithChildren) => (
+  <View style={styles.inside}>{children}</View>
+);
+
+export const Small = ({ start, end }: { start: string; end: string }) => (
+  <View style={styles.row}>
+    <Text style={[styles.quiet, styles.rowLabel]}>{start}</Text>
+    <Text style={styles.quiet}>{end}</Text>
+  </View>
+);
+
+/** Ready answers for a field. */
+export const Choices = ({
+  options,
+  onChoose,
+}: {
+  options: string[];
+  onChoose: (option: string) => void;
+}) => (
+  <View style={styles.choices}>
+    {options.map((option) => (
+      <Pressable
+        key={option}
+        accessibilityRole="button"
+        onPress={() => onChoose(option)}
+        style={({ pressed }) => [styles.choice, pressed && styles.faded]}
+      >
+        <Text style={styles.choiceText}>{option}</Text>
+      </Pressable>
+    ))}
+  </View>
+);
+
+export const LiveMark = () => (
+  <View style={styles.live}>
+    <View style={styles.liveDot} />
+    <Text style={styles.liveText}>Live</Text>
   </View>
 );
 
@@ -182,6 +244,21 @@ const styles = StyleSheet.create({
     boxShadow: '0 2px 10px rgba(18, 41, 46, 0.08)',
   },
   title: { fontSize: 28, fontWeight: '700', color: color.text },
+  rowLabel: { flex: 1 },
+  arrow: { width: 22, textAlign: 'right', fontSize: 15, color: color.quiet },
+  inside: { borderLeftWidth: 2, borderLeftColor: color.line, paddingLeft: 12, gap: 6 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: {
+    minHeight: 40,
+    justifyContent: 'center',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    backgroundColor: '#E1EEEE',
+  },
+  choiceText: { fontSize: 15, color: color.accent, fontWeight: '500' },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#1E9E6A' },
+  liveText: { fontSize: 14, fontWeight: '600', color: '#157A51' },
   titleBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   round: {
     width: 44,

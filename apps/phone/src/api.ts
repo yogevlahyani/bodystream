@@ -12,12 +12,42 @@ export interface Day {
   bytes: number;
   /** Samples per stream. */
   streams: Record<string, number>;
+  /** When each stream recorded, newest first. Times are Unix milliseconds. */
+  recordings: Record<string, Recording[]>;
 }
 
-async function call(path: string, method = 'GET') {
+export interface Recording {
+  from: number;
+  to: number;
+  count: number;
+}
+
+/** What a watch last said about itself. */
+export interface Live {
+  id: string;
+  /** How long ago, by the server's clock. */
+  ageSeconds: number;
+  recording: boolean;
+  problem: string | null;
+  values: Record<string, number[]>;
+}
+
+export interface Label {
+  id: string;
+  name: string | null;
+  startsAt: string;
+  /** Null while it runs, or when nobody pressed the end. */
+  endsAt: string | null;
+}
+
+async function call(path: string, method = 'GET', body?: object) {
   const response = await fetch(getServer() + path, {
     method,
-    headers: { Cookie: await auth.getCookie() },
+    headers: {
+      Cookie: await auth.getCookie(),
+      ...(body && { 'Content-Type': 'application/json' }),
+    },
+    ...(body && { body: JSON.stringify(body) }),
     // The cookie is set by hand above. React Native's own cookie jar would get in the way.
     credentials: 'omit',
   });
@@ -31,6 +61,32 @@ export async function getDays(): Promise<Day[]> {
   const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
   return (await call(`/v1/days?tz=${tz}`)).json();
 }
+
+/** While somebody keeps asking, the watch reports every few seconds. */
+export async function getLive(): Promise<Live[]> {
+  const { now, watches } = (await (await call('/v1/live')).json()) as {
+    now: string;
+    watches: (Omit<Live, 'ageSeconds'> & { at: string })[];
+  };
+  return watches.map(({ at, ...watch }) => ({
+    ...watch,
+    ageSeconds: (Date.parse(now) - Date.parse(at)) / 1_000,
+  }));
+}
+
+export async function getLabels(): Promise<Label[]> {
+  const from = new Date(Date.now() - 15 * 86_400_000).toISOString();
+  const { labels } = await (await call(`/v1/labels?from=${from}`)).json();
+  return labels as Label[];
+}
+
+export const saveLabel = async ({ id, ...label }: Label): Promise<void> => {
+  await call(`/v1/labels/${id}`, 'PUT', label);
+};
+
+export const deleteLabel = async (id: string): Promise<void> => {
+  await call(`/v1/labels/${id}`, 'DELETE');
+};
 
 export const removeDevice = async (id: string): Promise<void> => {
   await call(`/v1/devices/${id}`, 'DELETE');
