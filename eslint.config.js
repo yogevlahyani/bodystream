@@ -13,10 +13,10 @@ export default tseslint.config(
     },
   },
   {
-    // Config files that their tools load as CommonJS.
-    files: ['**/*.config.js', '**/babel.config.js', '**/metro.config.js'],
+    // Files that their tools load as CommonJS.
+    files: ['**/*.config.js', 'apps/phone/test/*.js'],
     languageOptions: {
-      globals: { module: 'writable', require: 'readonly', __dirname: 'readonly' },
+      globals: { module: 'writable', require: 'readonly', process: 'readonly' },
     },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },

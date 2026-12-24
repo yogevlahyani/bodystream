@@ -39,7 +39,7 @@ android {
 
     // Without Samsung's file the samsung flavour still compiles, against empty stand-ins for its
     // classes. That lets CI check the code. The app then says on screen that the SDK is missing.
-    if (!samsungSdk.exists()) sourceSets["samsung"].java.srcDir("src/samsungStubs/java")
+    if (!samsungSdk.exists()) sourceSets["samsung"].java.directories += "src/samsungStubs/java"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

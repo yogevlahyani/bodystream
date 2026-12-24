@@ -96,6 +96,17 @@ class CoreTest {
     }
 
     @Test
+    fun `drops refused blocks before good ones`() {
+        val spool = Spool(dir, maxBytes = 250)
+        spool.put("abcd", 0, ByteArray(100))
+        spool.put("abcd", 1, ByteArray(100))
+        spool.reject(spool.waiting().single { it.seq == 1 })
+        spool.put("abcd", 2, ByteArray(100))
+        assertEquals(setOf(0, 2), spool.waiting().map { it.seq }.toSet())
+        assertEquals(2, dir.listFiles()!!.size)
+    }
+
+    @Test
     fun `clears half-written files at start`() {
         File(dir, "abcd-1.tmp").writeText("half")
         assertTrue(Spool(dir).waiting().isEmpty())

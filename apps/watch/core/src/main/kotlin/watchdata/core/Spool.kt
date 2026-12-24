@@ -40,20 +40,23 @@ class Spool(private val dir: File, private val maxBytes: Long = 1L shl 30) {
     /** Sets aside a block that the server will never accept, so that it doesn't hold up the rest. */
     @Synchronized
     fun reject(block: Block) {
-        block.file.renameTo(File(dir, block.file.name + ".rejected"))
+        block.file.renameTo(File(dir, block.file.name + REJECTED))
     }
 
     private fun dropOldest() {
-        var total = dir.listFiles().orEmpty().sumOf { it.length() }
-        for (block in waiting()) {
+        val files = dir.listFiles().orEmpty()
+        var total = files.sumOf { it.length() }
+        // What the server refused goes first. It is only kept in case someone wants to look at it.
+        for (file in files.filter { it.name.endsWith(REJECTED) } + waiting().map { it.file }) {
             if (total <= maxBytes) return
-            total -= block.file.length()
-            block.file.delete()
+            total -= file.length()
+            file.delete()
         }
     }
 
     private companion object {
         const val SUFFIX = ".wd1.gz"
+        const val REJECTED = ".rejected"
         val NAME = Regex("""([a-z0-9]+)-(\d+)\.wd1\.gz""")
     }
 }
