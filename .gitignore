@@ -1,0 +1,25 @@
+node_modules/
+dist/
+.turbo/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+
+# Expo
+.expo/
+apps/phone/android/
+apps/phone/ios/
+
+# Android
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.keystore
+*.jks
+
+# Samsung's licence covers this file, so each developer downloads it themselves.
+apps/watch/app/libs/*.aar
