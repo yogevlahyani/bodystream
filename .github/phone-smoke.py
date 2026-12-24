@@ -18,7 +18,7 @@ i=0
 def shot(n):
     global i; i+=1; open(f"/tmp/shots/{i}-{n}.png","wb").write(subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True).stdout)
 subprocess.run(["mkdir","-p","/tmp/shots"])
-adb("shell","am","start","-n","ventures.mindware.watchdata.phone/.MainActivity")
+adb("shell","settings","put","global","hide_error_dialogs","1"); time.sleep(30); tapped=[tap("Wait") for n in nodes() if n["text"]=="Wait"]; adb("shell","am","start","-n","ventures.mindware.watchdata.phone/.MainActivity")
 find("Sign in",120); shot("sign-in"); tap("Create an account")
 typ("Email","phone@example.com"); typ("Password, at least 12 characters","correcthorsebattery"); typ("Sign-up code","ci"); adb("shell","input","keyevent","111"); time.sleep(1); shot("sign-up"); tap("Create account")
 find("Pair a watch",40); shot("home-empty")
