@@ -6,7 +6,9 @@ import { BlocksService } from './blocks.service.js';
 import { createDb, DB, type Db } from './db.js';
 import { DevicesController } from './devices.controller.js';
 import type { Env } from './env.js';
+import { LabelsController } from './labels.controller.js';
 import { S3Storage, STORAGE, type Storage } from './storage.js';
+import { WatchController } from './watch.controller.js';
 
 @Controller('health')
 class HealthController {
@@ -24,7 +26,13 @@ export class AppModule {
   static with(env: Env, storage: Storage = new S3Storage(env)): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, DevicesController, BlocksController],
+      controllers: [
+        HealthController,
+        DevicesController,
+        BlocksController,
+        LabelsController,
+        WatchController,
+      ],
       providers: [
         BlocksService,
         { provide: DB, useFactory: () => createDb(env.DATABASE_URL) },

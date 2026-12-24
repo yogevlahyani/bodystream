@@ -18,6 +18,17 @@ const unzip = promisify(gunzip);
 const MAX_UNZIPPED = 32 * 1024 * 1024;
 const PAGE_SIZE = 500;
 
+/** Two blocks with less than this between them are one recording. */
+const SAME_RECORDING = 3 * 60_000;
+
+interface Day {
+  day: string;
+  bytes: number;
+  streams: Record<string, number>;
+  /** Newest first. */
+  recordings: Record<string, { from: number; to: number; count: number }[]>;
+}
+
 export interface BlockName {
   deviceId: string;
   boot: string;
@@ -128,30 +139,39 @@ export class BlocksService {
     return this.storage.get(keyOf(userId, found));
   }
 
-  /** Samples per stream per day, newest day first. A block counts for the day it starts in. */
+  /**
+   * What arrived per day, newest day first: samples per stream, and when each stream recorded.
+   * A block counts for the day it starts in.
+   */
   async days(userId: string, timeZone: string, limit: number) {
     const { rows } = await this.db.execute<{
       day: string;
       bytes: number;
-      streams: Record<string, number>;
+      streams: StreamStats[];
     }>(sql`
-      with recent as (
-        select (starts_at at time zone ${timeZone})::date as day, bytes, streams
-        from block
-        where user_id = ${userId} and starts_at > now() - make_interval(days => ${limit + 1})
-      ), sizes as (
-        select day, sum(bytes)::float8 as bytes from recent group by day
-      ), counts as (
-        select day, s->>'name' as name, sum((s->>'count')::int)::float8 as count
-        from recent, jsonb_array_elements(streams) s
-        group by day, s->>'name'
-      )
-      select to_char(day, 'YYYY-MM-DD') as day, bytes, jsonb_object_agg(name, count) as streams
-      from sizes join counts using (day)
-      group by day, bytes
-      order by day desc
-      limit ${limit}
+      select to_char(starts_at at time zone ${timeZone}, 'YYYY-MM-DD') as day, bytes, streams
+      from block
+      where user_id = ${userId} and starts_at > now() - make_interval(days => ${limit + 1})
+      order by starts_at desc
     `);
-    return rows;
+    const days = new Map<string, Day>();
+    for (const { day, bytes, streams } of rows) {
+      const seen = days.get(day) ?? { day, bytes: 0, streams: {}, recordings: {} };
+      days.set(day, seen);
+      seen.bytes += bytes;
+      for (const { name, count, from, to } of streams) {
+        seen.streams[name] = (seen.streams[name] ?? 0) + count;
+        const recordings = (seen.recordings[name] ??= []);
+        const later = recordings.at(-1);
+        if (later && later.from - to < SAME_RECORDING) {
+          later.from = Math.min(later.from, from);
+          later.to = Math.max(later.to, to);
+          later.count += count;
+        } else {
+          recordings.push({ from, to, count });
+        }
+      }
+    }
+    return [...days.values()].slice(0, limit);
   }
 }
