@@ -9,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
@@ -50,6 +51,19 @@ class EmulatorTest {
         return text to connection.getHeaderField("set-auth-token")
     }
 
+    /** An emulator that has just started takes a moment to get its network. */
+    private fun waitForServer() {
+        for (second in 60 downTo 0) {
+            try {
+                call("GET", "/health")
+                return
+            } catch (e: IOException) {
+                if (second == 0) throw e
+                Thread.sleep(1_000)
+            }
+        }
+    }
+
     private fun views(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(views(view.getChildAt(i)))
@@ -75,6 +89,7 @@ class EmulatorTest {
 
     @Test
     fun pairRecordAndUpload() {
+        waitForServer()
         val person = JSONObject().put("email", "${UUID.randomUUID()}@example.com")
             .put("password", "correct horse battery").put("name", "Emulator")
         session = call("POST", "/api/auth/sign-up/email", person).second!!
