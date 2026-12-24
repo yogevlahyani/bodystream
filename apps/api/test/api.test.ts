@@ -121,6 +121,21 @@ describe('uploading', () => {
     expect(decodeBlock(gunzipSync(file.body))[0]).toMatchObject({ name: 'ppg', count: 7500 });
   });
 
+  test('asks for only what is new', async () => {
+    const all = (await app.http.get('/v1/blocks').set(user).expect(200)).body.blocks;
+    const { body } = await app.http
+      .get(`/v1/blocks?after=${all.at(-1).id}`)
+      .set(user)
+      .expect(200);
+    expect(body.blocks).toEqual([]);
+    const later = await app.http
+      .get('/v1/blocks')
+      .query({ from: new Date(now + 86_400_000).toISOString() })
+      .set(user)
+      .expect(200);
+    expect(later.body.blocks).toEqual([]);
+  });
+
   test('sending twice changes nothing, sending something else under that name is refused', async () => {
     const body = sampleBlock(now);
     await upload(app, device, 1, body).expect(201);

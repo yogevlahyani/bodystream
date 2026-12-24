@@ -97,16 +97,15 @@ def read(raw):
             at += columns[name].nbytes
     return streams
 
-after = 0  # remember the last id, and next time you get only what is new
-while after is not None:
-    page = requests.get(f"{URL}/v1/blocks", headers=me, params={"after": after}).json()
-    for block in page["blocks"]:
+after = 0  # keep the last id somewhere, and next time you get only what is new
+while blocks := requests.get(f"{URL}/v1/blocks", headers=me, params={"after": after}).json()["blocks"]:
+    for block in blocks:
         streams = read(requests.get(f"{URL}/v1/blocks/{block['id']}", headers=me).content)
         print(block["startsAt"], {name: len(c["t"]) for name, c in streams.items()})
-    after = page["next"]
+        after = block["id"]
 ```
 
-`t` is Unix time in milliseconds. `GET /v1/blocks` also takes `from` and `to`.
+`t` is Unix time in milliseconds. `GET /v1/blocks` gives up to 500 at a time and also takes `from` and `to`.
 
 ## How it keeps data safe
 

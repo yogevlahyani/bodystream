@@ -4,8 +4,6 @@ name: Phone APK
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths: ['.github/workflows/phone-apk.yml']
 
 permissions:
   contents: read

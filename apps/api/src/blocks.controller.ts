@@ -65,8 +65,11 @@ export class BlocksController {
 
   @Get('blocks')
   @UseGuards(UserGuard)
-  list(@Who() { userId }: Caller, @Query(new ZodPipe(listQuery)) query: z.infer<typeof listQuery>) {
-    return this.blocks.list(userId, query);
+  async list(
+    @Who() { userId }: Caller,
+    @Query(new ZodPipe(listQuery)) query: z.infer<typeof listQuery>,
+  ) {
+    return { blocks: await this.blocks.list(userId, query) };
   }
 
   @Get('blocks/:id')

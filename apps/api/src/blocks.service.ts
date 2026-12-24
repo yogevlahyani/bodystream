@@ -16,7 +16,7 @@ import { STORAGE, type Storage } from './storage.js';
 
 const unzip = promisify(gunzip);
 const MAX_UNZIPPED = 32 * 1024 * 1024;
-export const PAGE_SIZE = 500;
+const PAGE_SIZE = 500;
 
 export interface BlockName {
   deviceId: string;
@@ -87,7 +87,8 @@ export class BlocksService {
     return true;
   }
 
-  async list(
+  /** At most 500, oldest upload first. For more, ask again with the last id as `after`. */
+  list(
     userId: string,
     {
       from,
@@ -101,7 +102,7 @@ export class BlocksService {
       to && lt(block.startsAt, to),
       after === undefined ? undefined : gt(block.id, after),
     ];
-    const blocks = await this.db
+    return this.db
       .select({
         id: block.id,
         deviceId: block.deviceId,
@@ -116,7 +117,6 @@ export class BlocksService {
       .where(and(...where))
       .orderBy(block.id)
       .limit(PAGE_SIZE);
-    return { blocks, next: blocks.length === PAGE_SIZE ? blocks.at(-1)!.id : null };
   }
 
   async read(userId: string, id: number): Promise<Buffer> {
