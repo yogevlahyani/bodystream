@@ -1,4 +1,4 @@
-package watchdata.app
+package bodystream.app
 
 import android.content.Context
 import android.os.Handler

@@ -12,7 +12,7 @@ import type { Storage } from './storage.js';
 
 export const AUTH = Symbol('AUTH');
 export const WATCH_CLIENT_ID = 'watch';
-export const APP_SCHEME = 'watchdata';
+export const APP_SCHEME = 'bodystream';
 
 export const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest();
 

@@ -1,4 +1,4 @@
-# watch-data
+# bodystream
 
 Saves the raw sensor data of a Galaxy Watch on your own server. Each person has their own account and sees only their own data.
 
@@ -47,21 +47,21 @@ pnpm install
 docker compose up -d
 cp apps/api/.env.example apps/api/.env
 pnpm build
-cd apps/api && DATABASE_URL=postgres://postgres:postgres@localhost:5432/watch_data pnpm db:migrate && cd ../..
+cd apps/api && DATABASE_URL=postgres://postgres:postgres@localhost:5432/bodystream pnpm db:migrate && cd ../..
 pnpm dev
 ```
 
 - **Tests:** `DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres pnpm test`. They make and drop their own databases.
-- **Phone app:** `pnpm --filter @watch-data/phone android`, with `EXPO_PUBLIC_API_URL` set as in `.env.example`.
-- **Watch app without a watch:** `pnpm --filter @watch-data/watch install:demo` puts a version with made-up signals on a Wear OS emulator.
+- **Phone app:** `pnpm --filter @bodystream/phone android`, with `EXPO_PUBLIC_API_URL` set as in `.env.example`.
+- **Watch app without a watch:** `pnpm --filter @bodystream/watch install:demo` puts a version with made-up signals on a Wear OS emulator.
 
 ## Put it on your watch
 
 1. Download the Samsung Health Sensor SDK (1.4.1) from [Samsung](https://developer.samsung.com/health/sensor/overview.html) and copy `samsung-health-sensor-api.aar` to `apps/watch/app/libs/`. Git ignores it, because Samsung's licence covers it.
 2. On the watch, open Settings, Apps, Health Sensor Service, tap its title about ten times and turn on **Developer mode**. Without a Samsung partnership the SDK works only that way.
 3. Turn on developer options and wireless debugging on the watch, and connect with `adb pair` and `adb connect`.
-4. Install: `cd apps/watch && ./gradlew :app:installSamsungDebug -Pwatchdata.server=https://YOUR-SERVER`
-5. On the watch, open **Watch data**, press **Pair with phone** and type the code into the phone app. Then press **Record** and allow the sensors, choosing "all the time" when it asks.
+4. Install: `cd apps/watch && ./gradlew :app:installSamsungDebug -Pbodystream.server=https://YOUR-SERVER`
+5. On the watch, open **Bodystream**, press **Pair with phone** and type the code into the phone app. Then press **Record** and allow the sensors, choosing "all the time" when it asks.
 
 Anyone can have an account, but each watch needs steps 1 to 4. Handing out the watch app without them takes Samsung's partner program.
 

@@ -7,7 +7,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BlockFormatError, inspectBlock, type StreamStats } from '@watch-data/blocks';
+import { BlockFormatError, inspectBlock, type StreamStats } from '@bodystream/blocks';
 import { and, eq, gt, gte, lt, type SQL, sql } from 'drizzle-orm';
 import { sha256, userPrefix } from './auth.js';
 import { DB, type Db } from './db.js';

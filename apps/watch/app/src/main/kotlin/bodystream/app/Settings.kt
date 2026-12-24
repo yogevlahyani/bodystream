@@ -1,10 +1,10 @@
-package watchdata.app
+package bodystream.app
 
 import android.content.Context
 import androidx.core.content.edit
 import java.io.File
-import watchdata.core.Registration
-import watchdata.core.Spool
+import bodystream.core.Registration
+import bodystream.core.Spool
 
 /** What the app remembers. It stays in the app's private storage, which is left out of backups. */
 class Settings(context: Context) {

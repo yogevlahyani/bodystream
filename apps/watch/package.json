@@ -1,5 +1,5 @@
 {
-  "name": "@watch-data/watch",
+  "name": "@bodystream/watch",
   "version": "0.0.0",
   "private": true,
   "scripts": {

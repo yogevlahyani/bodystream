@@ -1,4 +1,4 @@
-package watchdata.app
+package bodystream.app
 
 import android.content.Context
 import android.hardware.Sensor
@@ -7,7 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.SystemClock
-import watchdata.core.Stream
+import bodystream.core.Stream
 
 /** The sensors that Samsung's SDK leaves out, through Android itself. */
 class MotionSensors(context: Context, private val handler: Handler) : SensorEventListener {

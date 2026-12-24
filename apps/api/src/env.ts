@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const schema = z.object({
   PORT: z.coerce.number().default(3000),
-  /** Public address of this server, e.g. https://watch-data.up.railway.app */
+  /** Public address of this server, e.g. https://bodystream.up.railway.app */
   PUBLIC_URL: z.url(),
   DATABASE_URL: z.string().min(1),
   BETTER_AUTH_SECRET: z.string().min(32),

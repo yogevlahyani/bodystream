@@ -27,7 +27,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @watch-data/phone exec expo prebuild --platform android --no-install
+      - run: pnpm --filter @bodystream/phone exec expo prebuild --platform android --no-install
       # Only for 64-bit phones, which keeps the build short.
       - run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
         working-directory: apps/phone/android

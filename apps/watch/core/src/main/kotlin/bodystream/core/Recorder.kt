@@ -1,4 +1,4 @@
-package watchdata.core
+package bodystream.core
 
 import java.security.SecureRandom
 

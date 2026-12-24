@@ -3,7 +3,7 @@ services:
     image: postgres:18
     environment:
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: watch_data
+      POSTGRES_DB: bodystream
     ports: ['5432:5432']
     healthcheck:
       test: pg_isready -U postgres
@@ -12,5 +12,5 @@ services:
   s3:
     image: adobe/s3mock:latest
     environment:
-      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: watch-data
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: bodystream
     ports: ['9090:9090']

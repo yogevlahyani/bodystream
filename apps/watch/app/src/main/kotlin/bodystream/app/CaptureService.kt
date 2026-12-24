@@ -1,4 +1,4 @@
-package watchdata.app
+package bodystream.app
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,8 +15,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import java.io.IOException
-import watchdata.core.Recorder
-import watchdata.core.Stream
+import bodystream.core.Recorder
+import bodystream.core.Stream
 
 /** Records all day. A foreground service, so that Android keeps it alive with the screen off. */
 class CaptureService : Service(), Sink {
@@ -61,7 +61,7 @@ class CaptureService : Service(), Sink {
     fun updateWakeLock() {
         if (settings.stayAwake && wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "watchdata:capture")
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bodystream:capture")
                 .also { @Suppress("WakelockTimeout") it.acquire() }
         } else if (!settings.stayAwake) {
             wakeLock?.release()
@@ -144,7 +144,7 @@ class CaptureService : Service(), Sink {
     }
 
     companion object {
-        private const val TAG = "WatchData"
+        private const val TAG = "Bodystream"
         private const val FLUSH_MILLIS = 3_000L
 
         /** The service while it records. Only used on the main thread. */

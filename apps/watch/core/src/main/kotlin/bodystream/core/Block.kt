@@ -1,4 +1,4 @@
-package watchdata.core
+package bodystream.core
 
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer

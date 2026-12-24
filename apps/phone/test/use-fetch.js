@@ -1,1 +1,1 @@
-if (process.env.WATCH_DATA_URL) globalThis.fetch = globalThis.nodeFetch;
+if (process.env.BODYSTREAM_URL) globalThis.fetch = globalThis.nodeFetch;

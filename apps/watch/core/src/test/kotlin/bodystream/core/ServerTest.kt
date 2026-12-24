@@ -1,4 +1,4 @@
-package watchdata.core
+package bodystream.core
 
 import java.net.URI
 import java.net.http.HttpClient
@@ -16,9 +16,9 @@ import org.json.JSONObject
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 
 /** The watch's own code against a running server: pair, record, upload, and read back as the user. */
-@EnabledIfEnvironmentVariable(named = "WATCH_DATA_URL", matches = "http.+")
+@EnabledIfEnvironmentVariable(named = "BODYSTREAM_URL", matches = "http.+")
 class ServerTest {
-    private val url = System.getenv("WATCH_DATA_URL").orEmpty()
+    private val url = System.getenv("BODYSTREAM_URL").orEmpty()
     private val http = HttpClient.newHttpClient()
     private var session = ""
 

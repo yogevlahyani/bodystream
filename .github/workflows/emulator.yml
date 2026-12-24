@@ -47,6 +47,6 @@ jobs:
           script: |
             adb shell svc power stayon true
             adb logcat -c
-            ./gradlew :app:connectedDemoDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.signupCode=ci || (adb exec-out screencap -p > /tmp/screen.png; adb logcat -d | grep -E "WatchData|AndroidRuntime|TestRunner" | head -80; exit 1)
+            ./gradlew :app:connectedDemoDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.signupCode=ci || (adb exec-out screencap -p > /tmp/screen.png; adb logcat -d | grep -E "Bodystream|AndroidRuntime|TestRunner" | head -80; exit 1)
       - if: always()
         run: docker logs api
