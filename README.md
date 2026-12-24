@@ -116,3 +116,7 @@ while blocks := requests.get(f"{URL}/v1/blocks", headers=me, params={"after": af
 - **Deleting an account** removes its files and rows.
 - **Not there yet:** a forgotten password can't be reset, because the server sends no mail.
 - **Blocks that wait on a watch** go to the account it is paired with at that moment. Upload before you hand the watch to someone else.
+
+## License
+
+[MIT](LICENSE). Samsung's SDK is not part of this repo and has its own terms. This project has no connection to Samsung.

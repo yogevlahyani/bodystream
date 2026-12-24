@@ -9,11 +9,11 @@
     "platforms": ["android", "ios"],
     "icon": "./assets/icon.png",
     "android": {
-      "package": "ventures.mindware.watchdata.phone",
+      "package": "io.github.yogevlahyani.watchdata.phone",
       "allowBackup": false,
       "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#0E3B43" }
     },
-    "ios": { "bundleIdentifier": "ventures.mindware.watchdata.phone" },
+    "ios": { "bundleIdentifier": "io.github.yogevlahyani.watchdata.phone" },
     "plugins": ["expo-secure-store"]
   }
 }

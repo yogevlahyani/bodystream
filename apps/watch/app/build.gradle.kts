@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "ventures.mindware.watchdata"
+        applicationId = "io.github.yogevlahyani.watchdata"
         minSdk = 33
         targetSdk = 36
         versionCode = 1
