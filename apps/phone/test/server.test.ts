@@ -1,17 +1,6 @@
 /** The app's own login and pairing code against a running server. Needs BODYSTREAM_URL. */
 import { getDays, getDevices, pairWatch, removeDevice } from '../src/api';
-import { API_URL, auth } from '../src/auth';
-
-jest.mock('expo-secure-store', () => {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => void store.set(key, value),
-    getItemAsync: async (key: string) => store.get(key) ?? null,
-    setItemAsync: async (key: string, value: string) => void store.set(key, value),
-    deleteItemAsync: async (key: string) => void store.delete(key),
-  };
-});
+import { auth, getServer, setServer } from '../src/auth';
 
 // What it returns in an installed app. In Jest there is no app to read the scheme from.
 jest.mock('expo-linking', () => ({ createURL: () => 'bodystream://' }));
@@ -20,7 +9,7 @@ const describeWithServer = process.env.BODYSTREAM_URL ? describe : describe.skip
 
 describeWithServer('with a server', () => {
   const post = async (path: string, body: object, token?: string) => {
-    const response = await fetch(API_URL + path, {
+    const response = await fetch(getServer() + path, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -31,6 +20,9 @@ describeWithServer('with a server', () => {
     });
     return response.json();
   };
+
+  // As if typed on the sign-in screen.
+  beforeAll(() => setServer(`${process.env.BODYSTREAM_URL}/`));
 
   test('sign up, pair a watch, see it, remove it, delete the account', async () => {
     const person = { email: `${Date.now()}@example.com`, password: 'correct horse battery' };

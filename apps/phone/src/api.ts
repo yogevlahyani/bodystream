@@ -1,4 +1,4 @@
-import { API_URL, auth } from './auth';
+import { auth, getServer } from './auth';
 
 export interface Device {
   id: string;
@@ -15,7 +15,7 @@ export interface Day {
 }
 
 async function call(path: string, method = 'GET') {
-  const response = await fetch(API_URL + path, {
+  const response = await fetch(getServer() + path, {
     method,
     headers: { Cookie: await auth.getCookie() },
     // The cookie is set by hand above. React Native's own cookie jar would get in the way.
