@@ -29,6 +29,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: ./gradlew :app:assembleDemoDebug :app:assembleDemoDebugAndroidTest
         working-directory: apps/watch
+      - name: Make room, because the runner's disk is nearly full
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/android/sdk/ndk
       - name: Allow the emulator to use the processor's virtualization
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -39,6 +41,8 @@ jobs:
           target: android-wear
           arch: x86_64
           profile: wearos_large_round
+          disk-size: 2G
+          emulator-boot-timeout: 300
           working-directory: apps/watch
           script: |
             adb logcat -c
