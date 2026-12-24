@@ -5,6 +5,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -12,6 +13,9 @@ import org.json.JSONObject
 class Registration(val deviceId: String, val token: String)
 
 class PairingCode(val userCode: String, val deviceCode: String, val intervalMillis: Long, val expiresAt: Long)
+
+/** What the server says back: whether someone has the phone app open, and the names to offer for labels. */
+class ReportAnswer(val watched: Boolean, val labelNames: List<String>)
 
 enum class UploadResult { STORED, REFUSED, UNPAIRED }
 
@@ -77,6 +81,39 @@ class Server(private val baseUrl: String) {
             else -> throw IOException("The server answered ${answer.status}")
         }
     }
+
+    /**
+     * How the watch is doing, the newest sample of each stream, and the labels. Null means that the
+     * watch was removed from the account. Throws an IOException when it's worth trying again later.
+     */
+    fun report(
+        registration: Registration,
+        recording: Boolean,
+        problem: String?,
+        values: Map<String, List<Number>>,
+        labels: List<Label>,
+    ): ReportAnswer? {
+        val json = JSONObject()
+            .put("recording", recording)
+            .put("problem", problem?.take(300) ?: JSONObject.NULL)
+            .put("values", JSONObject(values.mapValues { (_, sample) -> JSONArray(sample.map(::plain)) }))
+            .put("labels", JSONArray(labels.map(::json)))
+        val answer = post("/v1/watch/${encode(registration.deviceId)}", json, registration.token)
+        if (answer.status == 401) return null
+        if (!answer.ok) throw IOException("The server answered ${answer.status}")
+        val names = answer.json().getJSONArray("names")
+        return ReportAnswer(answer.json().getBoolean("watched"), List(names.length(), names::getString))
+    }
+
+    /** JSON has no "nothing" for a number. */
+    private fun plain(value: Number): Number =
+        if (value == NO_INT || !value.toDouble().isFinite()) 0 else value
+
+    private fun json(label: Label) = JSONObject()
+        .put("id", label.id)
+        .put("name", label.name ?: JSONObject.NULL)
+        .put("startsAt", label.startsAt)
+        .put("endsAt", label.endsAt ?: JSONObject.NULL)
 
     private fun post(path: String, json: JSONObject, token: String? = null) =
         request(path, "application/json", token) { it.write(json.toString().toByteArray()) }

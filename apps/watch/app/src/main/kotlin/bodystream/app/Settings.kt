@@ -34,6 +34,17 @@ class Settings(context: Context) {
         get() = store.getLong("last_upload", 0)
         set(value) = store.edit { putLong("last_upload", value) }
 
+    /** The server took this watch out of the account. */
+    fun unpair() {
+        registration = null
+        uploadProblem = "This watch was removed from the account. Pair it again."
+    }
+
+    /** Names used before, newest first, to pick from on the small screen. */
+    var labelNames: List<String>
+        get() = store.getString("label_names", null)?.split("\n").orEmpty()
+        set(value) = store.edit { putString("label_names", value.joinToString("\n").ifEmpty { null }) }
+
     /** Why a sensor gives nothing. Stays until recording starts again. */
     var sensorProblem: String?
         get() = store.getString("sensor_problem", null)

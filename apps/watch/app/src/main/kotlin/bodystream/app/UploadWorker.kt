@@ -23,12 +23,13 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val settings = Settings(applicationContext)
         val registration = settings.registration ?: return@withContext Result.success()
         try {
+            report(applicationContext)
+            if (settings.registration == null) return@withContext Result.success()
             if (uploadAll(spool(applicationContext), Server(BuildConfig.SERVER_URL), registration)) {
                 settings.lastUpload = System.currentTimeMillis()
                 settings.uploadProblem = null
             } else {
-                settings.registration = null
-                settings.uploadProblem = "This watch was removed from the account. Pair it again."
+                settings.unpair()
             }
             Result.success()
         } catch (e: IOException) {

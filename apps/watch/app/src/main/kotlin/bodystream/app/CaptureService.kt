@@ -13,9 +13,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import bodystream.core.Recorder
 import bodystream.core.Stream
 
@@ -29,8 +31,17 @@ class CaptureService : Service(), Sink {
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
 
-    /** Samples since the start, per stream, and the last heart rate. The screen shows them. */
+    private var liveLock: PowerManager.WakeLock? = null
+    private val network = Executors.newSingleThreadExecutor()
+    private var reporting = false
+    private var reportedAt = 0L
+
+    /** True while somebody has the phone app open. */
+    private var watched = false
+
+    /** Samples since the start, and the newest one, per stream. */
     val counts = ConcurrentHashMap<String, Int>()
+    val newest = ConcurrentHashMap<String, List<Number>>()
     var startedAt = 0L
         private set
 
@@ -66,6 +77,10 @@ class CaptureService : Service(), Sink {
             settings.sensorProblem = null
             body.start(this)
             motion.start(this)
+            liveLock = getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bodystream:live")
+                .apply { setReferenceCounted(false) }
+            handler.post(reports)
         }
         updateWakeLock()
         UploadWorker.schedule(this)
@@ -85,12 +100,61 @@ class CaptureService : Service(), Sink {
 
     override fun add(stream: Stream, time: Long, vararg values: Number) {
         counts.merge(stream.name, 1, Int::plus)
+        newest[stream.name] = values.asList()
         // Samsung gives 0 while it has no reading.
         if (stream === Streams.heartRate) bpm = values[0].toInt().takeIf { it > 0 }
         recorder.add(stream, time, *values)
     }
 
-    override fun delivered() = store { recorder.writeIfDue() }
+    override fun delivered() {
+        store { recorder.writeIfDue() }
+        // The timer below stands still while the processor sleeps. Sensor data wakes it.
+        reportIfDue()
+    }
+
+    private val reports = object : Runnable {
+        override fun run() {
+            reportIfDue()
+            handler.postDelayed(this, if (watched) WATCHED_MILLIS else UNWATCHED_MILLIS)
+        }
+    }
+
+    private fun reportIfDue() {
+        val wait = if (watched) WATCHED_MILLIS else UNWATCHED_MILLIS
+        if (SystemClock.elapsedRealtime() - reportedAt >= wait - 100) reportNow()
+    }
+
+    /** Every 3 seconds while somebody looks at the phone app, otherwise once a minute to ask. */
+    fun reportNow() {
+        if (reporting || settings.registration == null) return
+        reporting = true
+        reportedAt = SystemClock.elapsedRealtime()
+        if (watched) {
+            // Otherwise the sensors hold their samples back to save battery.
+            body.flush()
+            motion.flush()
+        }
+        network.execute {
+            val seen = try {
+                report(this)
+            } catch (e: IOException) {
+                Log.w(TAG, "Can't report", e)
+                false
+            }
+            handler.post { reported(seen) }
+        }
+    }
+
+    private fun reported(seen: Boolean) {
+        reporting = false
+        if (seen) liveLock?.acquire(3 * WATCHED_MILLIS)
+        if (seen == watched) return
+        watched = seen
+        handler.removeCallbacks(reports)
+        reports.run()
+        // So that the totals on the phone are up to date as well.
+        if (seen) cut { UploadWorker.runNow(this) }
+    }
 
     override fun problem(message: String?) {
         message?.let { Log.w(TAG, it) }
@@ -121,6 +185,7 @@ class CaptureService : Service(), Sink {
     fun finish() {
         if (finishing) return
         finishing = true
+        labels(this).end(System.currentTimeMillis())
         body.flush()
         motion.flush()
         handler.postDelayed({ stopSelf() }, FLUSH_MILLIS)
@@ -145,6 +210,8 @@ class CaptureService : Service(), Sink {
         }
         wakeLock?.release()
         wakeLock = null
+        liveLock?.release()
+        network.shutdown()
         running = null
         UploadWorker.runNow(this)
         super.onDestroy()
@@ -170,7 +237,11 @@ class CaptureService : Service(), Sink {
         private const val TAG = "Bodystream"
         private const val FLUSH_MILLIS = 3_000L
 
-        /** The service while it records. Only used on the main thread. */
+        private const val WATCHED_MILLIS = 3_000L
+        private const val UNWATCHED_MILLIS = 60_000L
+
+        /** The service while it records. */
+        @Volatile
         var running: CaptureService? = null
             private set
 
