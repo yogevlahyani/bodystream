@@ -29,26 +29,46 @@ beforeEach(() => {
   ]);
 });
 
-test('shows what arrived and the watches that can still send', async () => {
+test('shows what arrived, what is missing, and the watches that can still send', async () => {
   await render(<Home email="me@example.com" />);
-  expect(await screen.findByText('8 h 0 min')).toBeTruthy();
-  expect(screen.getByText('21.4 MB stored')).toBeTruthy();
+  expect(await screen.findByLabelText('Light signal: 8 h 0 min')).toBeTruthy();
+  expect(screen.getByLabelText('ECG: nothing yet')).toBeTruthy();
+  expect(screen.getByText('21.4 MB')).toBeTruthy();
   expect(screen.getByText('Galaxy Watch Ultra')).toBeTruthy();
   expect(screen.queryByText('Old')).toBeNull();
+  expect(screen.queryByText(/Only movement sensors/)).toBeNull();
 });
 
-test('pairs with the code from the watch, and says when it is wrong', async () => {
+test('says so when only the movement sensors came through', async () => {
+  mocked.getDays.mockResolvedValue([{ day: '2026-12-25', bytes: 9, streams: { gyroscope: 900 } }]);
+  await render(<Home email="me@example.com" />);
+  expect(await screen.findByText(/Only movement sensors/)).toBeTruthy();
+});
+
+test('without a watch it asks for the code, and says when it is wrong', async () => {
+  mocked.getDevices.mockResolvedValue([]);
   const user = userEvent.setup();
   await render(<Home email="me@example.com" />);
   mocked.pairWatch.mockRejectedValueOnce(new Error('That code is not right, or it ran out'));
-  await user.type(screen.getByLabelText('Code'), 'ABCD-2345');
+  await user.type(await screen.findByLabelText('Code'), 'abcd2345');
   await user.press(screen.getByRole('button', { name: 'Pair' }));
   expect(await screen.findByText('That code is not right, or it ran out')).toBeTruthy();
+  expect(mocked.pairWatch).toHaveBeenLastCalledWith('ABCD-2345');
 
   mocked.pairWatch.mockResolvedValueOnce();
+  mocked.getDevices.mockResolvedValue([watch]);
   await user.press(screen.getByRole('button', { name: 'Pair' }));
-  expect(await screen.findByText(/^Done/)).toBeTruthy();
-  expect(mocked.pairWatch).toHaveBeenLastCalledWith('ABCD-2345');
+  expect(await screen.findByText('Galaxy Watch Ultra')).toBeTruthy();
+  expect(screen.queryByLabelText('Code')).toBeNull();
+});
+
+test('with a watch, pairing another one is behind the +', async () => {
+  const user = userEvent.setup();
+  await render(<Home email="me@example.com" />);
+  await user.press(await screen.findByRole('button', { name: 'Pair another watch' }));
+  expect(screen.getByLabelText('Code')).toBeTruthy();
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByLabelText('Code')).toBeNull();
 });
 
 test('removes a watch only after asking', async () => {

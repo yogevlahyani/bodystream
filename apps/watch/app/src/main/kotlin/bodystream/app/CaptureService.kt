@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import bodystream.core.Recorder
 import bodystream.core.Stream
 
@@ -27,6 +28,18 @@ class CaptureService : Service(), Sink {
     private lateinit var motion: MotionSensors
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
+
+    /** Samples since the start, per stream, and the last heart rate. The screen shows them. */
+    val counts = ConcurrentHashMap<String, Int>()
+    var startedAt = 0L
+        private set
+
+    @Volatile
+    var bpm: Int? = null
+        private set
+
+    var finishing = false
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -42,14 +55,15 @@ class CaptureService : Service(), Sink {
         } catch (e: RuntimeException) {
             // Android refuses when the sensor permissions are gone.
             Log.w(TAG, "Can't record", e)
-            settings.problem = "Android didn't allow recording. Check the app's permissions."
+            settings.sensorProblem = "Android didn't allow recording. Check the app's permissions."
             stopSelf()
             return START_NOT_STICKY
         }
         if (!started) {
             started = true
             running = this
-            settings.problem = null
+            startedAt = System.currentTimeMillis()
+            settings.sensorProblem = null
             body.start(this)
             motion.start(this)
         }
@@ -69,13 +83,18 @@ class CaptureService : Service(), Sink {
         }
     }
 
-    override fun add(stream: Stream, time: Long, vararg values: Number) = recorder.add(stream, time, *values)
+    override fun add(stream: Stream, time: Long, vararg values: Number) {
+        counts.merge(stream.name, 1, Int::plus)
+        // Samsung gives 0 while it has no reading.
+        if (stream === Streams.heartRate) bpm = values[0].toInt().takeIf { it > 0 }
+        recorder.add(stream, time, *values)
+    }
 
     override fun delivered() = store { recorder.writeIfDue() }
 
-    override fun problem(message: String) {
-        Log.w(TAG, message)
-        settings.problem = message
+    override fun problem(message: String?) {
+        message?.let { Log.w(TAG, it) }
+        settings.sensorProblem = message
     }
 
     private fun store(write: () -> Unit) {
@@ -86,18 +105,22 @@ class CaptureService : Service(), Sink {
         }
     }
 
-    fun measure(measurement: Measurement, done: () -> Unit): Boolean {
+    /** Calls [done] after 30 seconds with the number of samples that came in. */
+    fun measure(measurement: Measurement, done: (Int) -> Unit): Boolean {
+        val before = counts[measurement.stream.name] ?: 0
         if (!body.startMeasurement(measurement)) return false
         handler.postDelayed({
             body.stopMeasurement()
             store { recorder.write() }
-            done()
+            done((counts[measurement.stream.name] ?: 0) - before)
         }, MEASUREMENT_MILLIS)
         return true
     }
 
     /** Collects what the sensors still hold, then stops. */
     fun finish() {
+        if (finishing) return
+        finishing = true
         body.flush()
         motion.flush()
         handler.postDelayed({ stopSelf() }, FLUSH_MILLIS)

@@ -28,8 +28,11 @@ private class SamsungSensors(private val context: Context) : BodySensors, Connec
 
     override fun start(sink: Sink) {
         this.sink = sink
-        if (!BuildConfig.HAS_SAMSUNG_SDK) return sink.problem("This build has no Samsung SDK, so no body sensors")
-        connect()
+        if (BuildConfig.HAS_SAMSUNG_SDK) {
+            connect()
+        } else {
+            sink.problem("Built without Samsung's SDK, so no heart, light, ECG or oxygen data")
+        }
     }
 
     private fun connect() {
@@ -40,7 +43,9 @@ private class SamsungSensors(private val context: Context) : BodySensors, Connec
         handler.post {
             val sink = sink ?: return@post
             val missing = CONTINUOUS.filterNot(::track)
-            if (missing.isNotEmpty()) sink.problem("Not on this watch: ${missing.joinToString { it.name }}")
+            sink.problem(
+                if (missing.isEmpty()) null else "Not on this watch: ${missing.joinToString { it.name }}",
+            )
         }
     }
 
@@ -88,7 +93,8 @@ private class SamsungSensors(private val context: Context) : BodySensors, Connec
         override fun onError(error: HealthTracker.TrackerError) {
             sink?.problem(
                 if (error == HealthTracker.TrackerError.SDK_POLICY_ERROR) {
-                    "Turn on developer mode in Settings, Apps, Health Sensor Service"
+                    "Samsung blocks its sensors. Turn on developer mode: Settings, Apps, Health Sensor Service, " +
+                        "tap its title ten times. Then stop and record again."
                 } else {
                     "$type: $error"
                 },

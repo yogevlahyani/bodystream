@@ -34,9 +34,15 @@ class Settings(context: Context) {
         get() = store.getLong("last_upload", 0)
         set(value) = store.edit { putLong("last_upload", value) }
 
-    var problem: String?
-        get() = store.getString("problem", null)
-        set(value) = store.edit { putString("problem", value) }
+    /** Why a sensor gives nothing. Stays until recording starts again. */
+    var sensorProblem: String?
+        get() = store.getString("sensor_problem", null)
+        set(value) = store.edit { putString("sensor_problem", value) }
+
+    /** Why nothing gets sent. A successful upload clears it. */
+    var uploadProblem: String?
+        get() = store.getString("upload_problem", null)
+        set(value) = store.edit { putString("upload_problem", value) }
 }
 
 @Volatile

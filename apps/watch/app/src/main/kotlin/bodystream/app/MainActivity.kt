@@ -6,16 +6,16 @@ import android.Manifest.permission.BODY_SENSORS_BACKGROUND
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Activity
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateUtils
+import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -25,17 +25,24 @@ import bodystream.core.PairingCode
 import bodystream.core.PairingFailed
 import bodystream.core.Server
 
-/** One scrolling screen: what is going on, and a few buttons. */
+/** One scrolling screen. It shows only what matters now: pairing, recording or a measurement. */
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var settings: Settings
-    private lateinit var status: TextView
-    private lateinit var record: Button
-    private lateinit var pair: Button
-    private lateinit var upload: Button
+    private lateinit var state: TextView
+    private lateinit var big: TextView
+    private lateinit var small: TextView
+    private lateinit var warning: TextView
+    private lateinit var main: TextView
+    private lateinit var pair: Chip
     private lateinit var measurements: LinearLayout
+    private lateinit var send: Chip
+    private lateinit var stayAwake: Chip
+    private lateinit var scroll: ScrollView
     private var note: String? = null
-    private var measuring = false
+    private var measuring: Measurement? = null
+    private var measuredUntil = 0L
+    private var screen = ""
 
     @Volatile
     private var pairing: PairingCode? = null
@@ -43,40 +50,67 @@ class MainActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             show()
-            handler.postDelayed(this, 2_000)
+            handler.postDelayed(this, 1_000)
         }
     }
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
         settings = Settings(this)
 
-        status = TextView(this).apply { gravity = Gravity.CENTER }
-        record = button("") { toggleRecording() }
-        pair = button("Pair with phone") { startPairing() }
-        upload = button("Upload now") { uploadNow() }
-        measurements = column().apply {
-            for (m in Measurement.entries) addView(button(m.label) { measure(m) })
+        state = label(15f, Ui.TEXT, bold = true)
+        big = label(36f, Ui.ACCENT, bold = true).apply {
+            maxLines = 1
+            // As big as the width allows, on every watch.
+            setAutoSizeTextTypeUniformWithConfiguration(20, 44, 1, TypedValue.COMPLEX_UNIT_SP)
         }
-        val stayAwake = CheckBox(this).apply {
-            text = "Keep awake (uses more battery)"
-            isChecked = settings.stayAwake
-            setOnCheckedChangeListener { _, on ->
-                settings.stayAwake = on
+        small = label(13f, Ui.QUIET)
+        warning = card(Ui.WARNING, Ui.ON_WARNING)
+        main = bigButton { pressMain() }
+        pair = Chip(this, "Pair with phone", "Sends your data to your account").apply {
+            setOnClickListener { startPairing() }
+        }
+        measurements = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            put(label(13f, Ui.QUIET).apply { text = "Measure for 30 seconds" }, 0)
+            for (m in Measurement.entries) {
+                put(Chip(this@MainActivity, m.label).apply { setOnClickListener { measure(m) } }, Ui.NEAR)
+            }
+        }
+        send = Chip(this, "Send now").apply { setOnClickListener { uploadNow() } }
+        stayAwake = Chip(this, "Keep awake", "Uses more battery", switch = true).apply {
+            isOn = settings.stayAwake
+            setOnClickListener {
+                isOn = !isOn
+                settings.stayAwake = isOn
                 CaptureService.running?.updateWakeLock()
             }
         }
-        val screen = column().apply {
-            // Round screens cut off the corners, so start and end further in.
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            // Round screens cut off the corners, so the first and last lines keep away from them.
             val width = resources.displayMetrics.widthPixels
-            setPadding(width / 10, width / 5, width / 10, width / 4)
-            listOf(status, record, pair, upload, measurements, stayAwake).forEach { addView(it) }
+            setPadding(width * 8 / 100, width * 17 / 100, width * 8 / 100, width * 24 / 100)
+            put(state, 0)
+            addView(big, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+            put(small, 0)
+            put(warning, Ui.NEAR)
+            put(main, Ui.NEAR + 4)
+            put(measurements, Ui.FAR)
+            put(pair, Ui.NEAR)
+            put(send, Ui.FAR)
+            put(stayAwake, Ui.NEAR)
         }
-        setContentView(ScrollView(this).apply {
-            addView(screen)
+        scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(page)
             isFocusableInTouchMode = true
             requestFocus() // lets the crown or bezel scroll
-        })
+        }
+        setContentView(scroll)
     }
 
     override fun onStart() {
@@ -94,40 +128,100 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun column() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-    }
-
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setOnClickListener { onClick() }
-    }
-
-    /** Runs every 2 seconds while the app is on screen. The emulator test also calls it. */
+    /** Runs every second while the app is on screen. The emulator test also calls it. */
     internal fun show() {
-        val recording = CaptureService.running != null
-        val waiting = spool(this).waiting()
+        val service = CaptureService.running
         val code = pairing
-        status.text = listOfNotNull(
-            if (recording) "Recording" else "Not recording",
-            code?.let { "Type this in the phone app:\n${it.userCode.chunked(4).joinToString("-")}" },
-            "${waiting.size} blocks waiting, ${waiting.sumOf { it.file.length() } / 1024} KB",
-            settings.lastUpload.takeIf { it > 0 }?.let { "Uploaded ${DateUtils.getRelativeTimeSpanString(it)}" },
-            note,
-            settings.problem,
-        ).joinToString("\n")
-        record.text = if (recording) "Stop" else "Record"
-        pair.visibility = if (settings.registration == null && code == null) View.VISIBLE else View.GONE
-        upload.visibility = if (settings.registration != null) View.VISIBLE else View.GONE
-        measurements.visibility = if (recording && !measuring) View.VISIBLE else View.GONE
+        if (service == null) measuring = null
+        val measurement = measuring
+        when {
+            code != null -> showPairing(code)
+            measurement != null -> showMeasuring(measurement)
+            else -> showHome(service)
+        }
+        // A new screen starts at its top.
+        val now = if (code != null) "pairing" else if (measurement != null) "measuring" else "home"
+        if (now != screen) scroll.scrollTo(0, 0)
+        screen = now
+    }
+
+    private fun showPairing(code: PairingCode) {
+        state.say("Type this in the phone app")
+        state.setTextColor(Ui.TEXT)
+        big.setTextColor(Ui.ACCENT)
+        big.say(code.userCode.chunked(4).joinToString("-"))
+        small.say("Waiting for the phone")
+        warning.show(false)
+        showMain("Cancel", Ui.SURFACE, Ui.TEXT)
+        listOf(pair, measurements, send, stayAwake).forEach { it.show(false) }
+    }
+
+    private fun showMeasuring(measurement: Measurement) {
+        val left = (measuredUntil - System.currentTimeMillis() + 999) / 1_000
+        state.say(measurement.label)
+        state.setTextColor(Ui.TEXT)
+        big.setTextColor(Ui.ACCENT)
+        big.say(if (left > 0) "$left" else "…")
+        small.say(measurement.hint)
+        warning.say(settings.sensorProblem)
+        listOf(main, pair, measurements, send, stayAwake).forEach { it.show(false) }
+    }
+
+    private fun showHome(service: CaptureService?) {
+        val paired = settings.registration != null
+        if (service != null) {
+            state.say("● Recording ${elapsed(System.currentTimeMillis() - service.startedAt)}")
+            state.setTextColor(Ui.RED)
+            big.setTextColor(Ui.TEXT)
+            big.say(service.bpm?.let { "$it bpm" })
+            small.say(note ?: "${service.counts.size} kinds of data coming in")
+            showMain(if (service.finishing) "Saving" else "Stop", Ui.SURFACE, Ui.TEXT)
+        } else {
+            state.say(if (settings.lastUpload > 0 || paired) "Not recording" else "Bodystream")
+            state.setTextColor(Ui.TEXT)
+            big.show(false)
+            small.say(note ?: "Records every sensor, all day".takeIf { !paired })
+            showMain("Record", Ui.RED, Ui.ON_COLOR)
+        }
+        warning.say(listOfNotNull(settings.sensorProblem, settings.uploadProblem).joinToString("\n\n"))
+        measurements.show(service != null)
+        pair.show(!paired)
+        send.show(paired)
+        if (paired) send.detail(sendDetail())
+        stayAwake.show(true)
+    }
+
+    private fun sendDetail(): String {
+        val waiting = spool(this).waiting()
+        if (waiting.isEmpty()) {
+            return settings.lastUpload.takeIf { it > 0 }
+                ?.let { "Sent ${DateUtils.getRelativeTimeSpanString(it).toString().lowercase()}" } ?: "Nothing to send yet"
+        }
+        return "${waiting.sumOf { it.file.length() } / 1024 + 1} KB waiting"
+    }
+
+    private fun elapsed(millis: Long): String {
+        val minutes = millis / 60_000
+        return if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
+    }
+
+    private fun showMain(words: String, color: Int, textColor: Int) {
+        main.say(words)
+        main.fill(color)
+        main.setTextColor(textColor)
+    }
+
+    private fun pressMain() {
+        if (pairing == null) return toggleRecording()
+        pairing = null
+        show()
     }
 
     private fun toggleRecording() {
         val service = CaptureService.running
         if (service != null) {
             settings.recording = false
+            note = null
             service.finish()
         } else if (ask(FOREGROUND)) {
             beginRecording()
@@ -137,6 +231,7 @@ class MainActivity : Activity() {
 
     private fun beginRecording() {
         settings.recording = true
+        note = null
         CaptureService.start(this)
         // Android only takes this one on its own, after the others. Without it, recording stops
         // after a restart of the watch until the app is opened.
@@ -149,14 +244,20 @@ class MainActivity : Activity() {
     }
 
     private fun measure(measurement: Measurement) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        measuring = CaptureService.running?.measure(measurement) {
-            measuring = false
-            note = "${measurement.label} saved"
+        val service = CaptureService.running ?: return
+        val started = service.measure(measurement) { samples ->
+            measuring = null
+            note = "${measurement.label}: ${if (samples > 0) "saved" else "nothing came in"}"
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             show()
-        } ?: false
-        note = if (measuring) "${measurement.hint}. 30 seconds." else "The watch can't measure that now"
+        }
+        if (started) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            measuring = measurement
+            measuredUntil = System.currentTimeMillis() + MEASUREMENT_MILLIS
+        } else {
+            note = "${measurement.label}: the watch can't measure it now"
+        }
         show()
     }
 
@@ -179,7 +280,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun pairWithServer(): String {
+    private fun pairWithServer(): String? {
         val server = Server(BuildConfig.SERVER_URL)
         val code = server.startPairing()
         pairing = code
@@ -198,14 +299,14 @@ class MainActivity : Activity() {
             }
             if (registration != null) {
                 settings.registration = registration
-                settings.problem = null
+                settings.uploadProblem = null
                 UploadWorker.schedule(this)
                 UploadWorker.runNow(this)
                 return "Paired"
             }
             if (System.currentTimeMillis() > code.expiresAt) return "The code ran out"
         }
-        return "Pairing stopped"
+        return null
     }
 
     /** True if all are granted already. Otherwise asks, and the answer comes in below. */
