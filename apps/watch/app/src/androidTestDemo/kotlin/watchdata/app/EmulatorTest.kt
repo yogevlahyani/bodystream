@@ -27,6 +27,8 @@ class EmulatorTest {
         "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.BODY_SENSORS",
+        // Otherwise the question for this one covers the app, and what it shows stops changing.
+        "android.permission.BODY_SENSORS_BACKGROUND",
     )
 
     private var session = ""
