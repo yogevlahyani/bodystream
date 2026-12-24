@@ -80,7 +80,11 @@ class EmulatorTest {
     private fun ActivityScenario<MainActivity>.waitForText(pattern: Regex, seconds: Int = 30): MatchResult {
         var seen = ""
         repeat(seconds) {
-            onActivity { a -> seen = a.all().filterIsInstance<TextView>().joinToString("\n") { it.text } }
+            onActivity { activity ->
+                // A fresh emulator puts its own windows on top at times, and the app then stops refreshing.
+                activity.show()
+                seen = activity.all().filterIsInstance<TextView>().joinToString("\n") { it.text }
+            }
             pattern.find(seen)?.let { return it }
             Thread.sleep(1_000)
         }

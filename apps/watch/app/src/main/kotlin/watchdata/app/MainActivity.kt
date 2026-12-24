@@ -105,7 +105,8 @@ class MainActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
-    private fun show() {
+    /** Runs every 2 seconds while the app is on screen. The emulator test also calls it. */
+    internal fun show() {
         val recording = CaptureService.running != null
         val waiting = spool(this).waiting()
         val code = pairing
