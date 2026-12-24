@@ -14,6 +14,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /** The few pieces the screen is made of. Light on black, with room for a fingertip. */
 internal object Ui {
@@ -132,3 +134,19 @@ internal fun LinearLayout.put(view: View, gap: Int) = addView(
     view,
     LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(gap) },
 )
+
+/** Shrinks a row near the top or bottom of a round screen, so that the edge doesn't cut it off. */
+internal fun View.fitCircle(screen: View) {
+    if (!isShown || width == 0 || !resources.configuration.isScreenRound) return
+    val radius = screen.height / 2f
+    val top = IntArray(2).also(screen::getLocationInWindow)[1]
+    val parentTop = IntArray(2).also((parent as View)::getLocationInWindow)[1] - top
+    // Its corners are round too, so only its middle half has to fit.
+    val middle = abs(parentTop + this.top + height / 2f - radius) + height / 4f
+    val room = 2 * sqrt((radius * radius - middle * middle).coerceAtLeast(0f)) - context.dp(6)
+    val scale = (room / width).coerceIn(0.6f, 1f)
+    if (scale != scaleX) {
+        scaleX = scale
+        scaleY = scale
+    }
+}

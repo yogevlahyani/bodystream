@@ -11,7 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.format.DateUtils
+import android.provider.Settings.Global
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -67,7 +67,7 @@ class MainActivity : Activity() {
         small = label(13f, Ui.QUIET)
         warning = card(Ui.WARNING, Ui.ON_WARNING)
         main = bigButton { pressMain() }
-        pair = Chip(this, "Pair with phone", "Sends your data to your account").apply {
+        pair = Chip(this, "Pair with phone", "To send your data").apply {
             setOnClickListener { startPairing() }
         }
         measurements = LinearLayout(this).apply {
@@ -78,7 +78,7 @@ class MainActivity : Activity() {
             }
         }
         send = Chip(this, "Send now").apply { setOnClickListener { uploadNow() } }
-        stayAwake = Chip(this, "Keep awake", "Uses more battery", switch = true).apply {
+        stayAwake = Chip(this, "Keep awake", "Costs battery", switch = true).apply {
             isOn = settings.stayAwake
             setOnClickListener {
                 isOn = !isOn
@@ -110,6 +110,12 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
             requestFocus() // lets the crown or bezel scroll
         }
+        val rows = listOf(main, pair, send, stayAwake, warning) +
+            (1 until measurements.childCount).map(measurements::getChildAt)
+        scroll.viewTreeObserver.addOnPreDrawListener {
+            rows.forEach { it.fitCircle(scroll) }
+            true
+        }
         setContentView(scroll)
     }
 
@@ -140,13 +146,18 @@ class MainActivity : Activity() {
             else -> showHome(service)
         }
         // A new screen starts at its top.
-        val now = if (code != null) "pairing" else if (measurement != null) "measuring" else "home"
+        val now = when {
+            code != null -> "pairing"
+            measurement != null -> "measuring"
+            service != null -> "recording"
+            else -> "home"
+        }
         if (now != screen) scroll.scrollTo(0, 0)
         screen = now
     }
 
     private fun showPairing(code: PairingCode) {
-        state.say("Type this in the phone app")
+        state.say("Type on your phone")
         state.setTextColor(Ui.TEXT)
         big.setTextColor(Ui.ACCENT)
         big.say(code.userCode.chunked(4).joinToString("-"))
@@ -180,7 +191,7 @@ class MainActivity : Activity() {
             state.say(if (settings.lastUpload > 0 || paired) "Not recording" else "Bodystream")
             state.setTextColor(Ui.TEXT)
             big.show(false)
-            small.say(note ?: "Records every sensor, all day".takeIf { !paired })
+            small.say(note ?: "Records every sensor".takeIf { !paired })
             showMain("Record", Ui.RED, Ui.ON_COLOR)
         }
         warning.say(listOfNotNull(settings.sensorProblem, settings.uploadProblem).joinToString("\n\n"))
@@ -195,7 +206,7 @@ class MainActivity : Activity() {
         val waiting = spool(this).waiting()
         if (waiting.isEmpty()) {
             return settings.lastUpload.takeIf { it > 0 }
-                ?.let { "Sent ${DateUtils.getRelativeTimeSpanString(it).toString().lowercase()}" } ?: "Nothing to send yet"
+                ?.let { "Sent ${elapsed(System.currentTimeMillis() - it)} ago" } ?: "Nothing to send yet"
         }
         return "${waiting.sumOf { it.file.length() } / 1024 + 1} KB waiting"
     }
@@ -291,7 +302,7 @@ class MainActivity : Activity() {
         while (pairing === code) {
             Thread.sleep(code.intervalMillis + 500)
             val registration = try {
-                server.finishPairing(code, Build.MODEL)
+                server.finishPairing(code, watchName())
             } catch (e: PairingFailed) {
                 throw e
             } catch (_: IOException) {
@@ -308,6 +319,9 @@ class MainActivity : Activity() {
         }
         return null
     }
+
+    /** What its owner calls it, such as "Galaxy Watch Ultra". The model is only a number. */
+    private fun watchName() = Global.getString(contentResolver, Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL
 
     /** True if all are granted already. Otherwise asks, and the answer comes in below. */
     private fun ask(permissions: List<String>): Boolean {

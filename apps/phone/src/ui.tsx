@@ -102,9 +102,9 @@ export const Problem = ({ children }: PropsWithChildren) =>
 
 /** Without a value the row stays, so that a missing sensor doesn't go unnoticed. */
 export const Row = ({ label, value }: { label: string; value: string | null }) => (
-  <View style={styles.row} accessible accessibilityLabel={`${label}: ${value ?? 'nothing yet'}`}>
+  <View style={styles.row} accessible accessibilityLabel={`${label}: ${value ?? 'nothing'}`}>
     <Text style={[styles.body, value === null && styles.missing]}>{label}</Text>
-    <Text style={[styles.value, value === null && styles.missing]}>{value ?? 'Nothing yet'}</Text>
+    <Text style={[styles.value, value === null && styles.missing]}>{value ?? 'Nothing'}</Text>
   </View>
 );
 

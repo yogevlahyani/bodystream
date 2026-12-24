@@ -32,7 +32,7 @@ beforeEach(() => {
 test('shows what arrived, what is missing, and the watches that can still send', async () => {
   await render(<Home email="me@example.com" />);
   expect(await screen.findByLabelText('Light signal: 8 h 0 min')).toBeTruthy();
-  expect(screen.getByLabelText('ECG: nothing yet')).toBeTruthy();
+  expect(screen.getByLabelText('ECG: nothing')).toBeTruthy();
   expect(screen.getByText('21.4 MB')).toBeTruthy();
   expect(screen.getByText('Galaxy Watch Ultra')).toBeTruthy();
   expect(screen.queryByText('Old')).toBeNull();
