@@ -62,7 +62,9 @@ class EmulatorTest {
         }
     }
 
+    /** All but the hidden ones. Not `isShown`, which is false for everything while a system window covers the app. */
     private fun views(view: View): Sequence<View> = sequence {
+        if (view.visibility == View.GONE) return@sequence
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(views(view.getChildAt(i)))
     }
@@ -70,7 +72,7 @@ class EmulatorTest {
     private fun Activity.all() = views(window.decorView)
 
     private fun ActivityScenario<MainActivity>.press(label: String) = onActivity { activity ->
-        val words = activity.all().filterIsInstance<TextView>().first { it.text.toString() == label && it.isShown }
+        val words = activity.all().filterIsInstance<TextView>().first { it.text.toString() == label }
         val button = generateSequence<View>(words) { it.parent as? View }.first { it.isClickable }
         assertTrue("$label can't be pressed", button.performClick())
     }
@@ -81,7 +83,7 @@ class EmulatorTest {
             onActivity { activity ->
                 // A fresh emulator puts its own windows on top at times, and the app then stops refreshing.
                 activity.show()
-                seen = activity.all().filterIsInstance<TextView>().filter { it.isShown }.joinToString("\n") { it.text }
+                seen = activity.all().filterIsInstance<TextView>().joinToString("\n") { it.text }
             }
             pattern.find(seen)?.let { return it }
             Thread.sleep(1_000)
