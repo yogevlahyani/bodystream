@@ -45,6 +45,7 @@ jobs:
           emulator-boot-timeout: 300
           working-directory: apps/watch
           script: |
+            adb shell svc power stayon true
             adb logcat -c
             ./gradlew :app:connectedDemoDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.signupCode=ci || (adb exec-out screencap -p > /tmp/screen.png; adb logcat -d | grep -E "WatchData|AndroidRuntime|TestRunner" | head -80; exit 1)
       - if: always()

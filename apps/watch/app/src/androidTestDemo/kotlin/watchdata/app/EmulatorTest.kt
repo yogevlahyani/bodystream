@@ -84,7 +84,7 @@ class EmulatorTest {
             pattern.find(seen)?.let { return it }
             Thread.sleep(1_000)
         }
-        throw AssertionError("No $pattern on screen:\n$seen")
+        throw AssertionError("No $pattern on screen ($state, recording: ${CaptureService.running != null}):\n$seen")
     }
 
     @Test
