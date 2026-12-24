@@ -1,0 +1,42 @@
+import { Controller, type DynamicModule, Get, Inject, Module } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { AUTH, createAuth } from './auth.js';
+import { BlocksController } from './blocks.controller.js';
+import { BlocksService } from './blocks.service.js';
+import { createDb, DB, type Db } from './db.js';
+import { DevicesController } from './devices.controller.js';
+import type { Env } from './env.js';
+import { S3Storage, STORAGE, type Storage } from './storage.js';
+
+@Controller('health')
+class HealthController {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  @Get()
+  async health() {
+    await this.db.execute(sql`select 1`);
+    return { ok: true };
+  }
+}
+
+@Module({})
+export class AppModule {
+  static with(env: Env, storage: Storage = new S3Storage(env)): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: [HealthController, DevicesController, BlocksController],
+      providers: [
+        BlocksService,
+        { provide: DB, useFactory: () => createDb(env.DATABASE_URL) },
+        { provide: STORAGE, useValue: storage },
+        { provide: AUTH, inject: [DB], useFactory: (db: Db) => createAuth(env, db, storage) },
+      ],
+    };
+  }
+
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  async onApplicationShutdown() {
+    await this.db.$client.end();
+  }
+}

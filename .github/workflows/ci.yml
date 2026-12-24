@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Lint, types and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+      s3:
+        image: adobe/s3mock:latest
+        ports: ['9090:9090']
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      S3_ENDPOINT: http://localhost:9090
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  watch:
+    name: Watch app
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/watch
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      # Both flavours have to compile. The samsung one does so against stand-ins for Samsung's SDK.
+      - run: ./gradlew :core:test :app:assembleDemoDebug :app:assembleSamsungDebug :app:lintDemoDebug --continue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watch-demo-apk
+          path: apps/watch/app/build/outputs/apk/demo/debug/*.apk
+
+  end-to-end:
+    name: Watch code against the real server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SIGNUP_CODE: ci
+      WATCH_DATA_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -f apps/api/Dockerfile -t api .
+      - run: docker compose up -d --wait postgres && docker compose up -d s3
+      - name: Migrate and start the server
+        run: |
+          sed "s/^SIGNUP_CODE=.*/SIGNUP_CODE=$SIGNUP_CODE/" apps/api/.env.example > /tmp/env
+          docker run --rm --network host --env-file /tmp/env api node dist/migrate.js
+          docker run -d --name api --network host --env-file /tmp/env api
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS localhost:3000/health
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew :core:test --tests '*ServerTest'
+        working-directory: apps/watch
+      - if: failure()
+        run: docker logs api; docker compose logs s3 | tail -50

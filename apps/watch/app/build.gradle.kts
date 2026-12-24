@@ -1,0 +1,56 @@
+plugins {
+    id("com.android.application")
+}
+
+val samsungSdk = file("libs/samsung-health-sensor-api.aar")
+
+fun setting(name: String, default: String): String =
+    providers.gradleProperty(name).orElse(default).get()
+
+android {
+    namespace = "watchdata.app"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "ventures.mindware.watchdata"
+        minSdk = 33
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        // 10.0.2.2 is the computer that runs the emulator.
+        val server = setting("watchdata.server", "http://10.0.2.2:3000")
+        buildConfigField("String", "SERVER_URL", "\"$server\"")
+    }
+
+    flavorDimensions += "sensors"
+    productFlavors {
+        // Made-up signals, so that everything else can be tried on an emulator.
+        create("demo") {
+            dimension = "sensors"
+            applicationIdSuffix = ".demo"
+        }
+        // The real sensors, through Samsung's SDK. See apps/watch/README.md for the file it needs.
+        create("samsung") {
+            dimension = "sensors"
+            buildConfigField("boolean", "HAS_SAMSUNG_SDK", "${samsungSdk.exists()}")
+        }
+    }
+
+    // Without Samsung's file the samsung flavour still compiles, against empty stand-ins for its
+    // classes. That lets CI check the code. The app then says on screen that the SDK is missing.
+    if (!samsungSdk.exists()) sourceSets["samsung"].java.srcDir("src/samsungStubs/java")
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig = true }
+    lint { warningsAsErrors = false }
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.work:work-runtime-ktx:2.11.0")
+    if (samsungSdk.exists()) "samsungImplementation"(files(samsungSdk))
+}

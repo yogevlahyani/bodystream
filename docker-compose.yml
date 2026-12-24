@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: watch_data
+    ports: ['5432:5432']
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 2s
+      retries: 20
+  s3:
+    image: adobe/s3mock:latest
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: watch-data
+    ports: ['9090:9090']

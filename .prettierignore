@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+dist
+.turbo
+.expo
+apps/watch
+apps/api/drizzle
+apps/phone/android
+apps/phone/ios

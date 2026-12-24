@@ -1,0 +1,243 @@
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { decodeBlock } from '@watch-data/blocks';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import {
+  BOOT,
+  newDevice,
+  newUser,
+  PASSWORD,
+  sampleBlock,
+  signUp,
+  startApp,
+  type TestApp,
+  upload,
+} from './helpers.js';
+
+let app: TestApp;
+beforeAll(async () => {
+  app = await startApp();
+});
+afterAll(() => app?.stop());
+
+const now = Date.now();
+const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+
+test('health', async () => {
+  await app.http.get('/health').expect(200, { ok: true });
+});
+
+describe('accounts', () => {
+  test('signing up needs the code', async () => {
+    await signUp(app, 'stranger@example.com', 'guess').expect(403);
+    await signUp(app, 'stranger@example.com', '').expect(403);
+    await signUp(app, 'friend@example.com').expect(200);
+  });
+
+  test('without a code on the server nobody can sign up', async () => {
+    const closed = await startApp({ SIGNUP_CODE: '' });
+    await signUp(closed, 'a@example.com', '').expect(403);
+    await closed.stop();
+  });
+
+  test.each([
+    ['get', '/v1/devices'],
+    ['post', '/v1/devices'],
+    ['get', '/v1/blocks'],
+    ['get', '/v1/blocks/1'],
+    ['get', '/v1/days'],
+  ] as const)('%s %s needs a login', async (method, path) => {
+    await app.http[method](path).expect(401);
+  });
+});
+
+describe('pairing the watch', () => {
+  const start = async () => {
+    const { body } = await app.http
+      .post('/api/auth/device/code')
+      .send({ client_id: 'watch' })
+      .expect(200);
+    return body as { device_code: string; user_code: string };
+  };
+  const poll = (device_code: string) =>
+    app.http
+      .post('/api/auth/device/token')
+      .send({ grant_type: DEVICE_GRANT, device_code, client_id: 'watch' });
+
+  test('the watch shows a code, the phone approves it, the watch becomes a device', async () => {
+    const user = await newUser(app, 'pair@example.com');
+    const { device_code, user_code } = await start();
+    const early = await poll(device_code).expect(400);
+    expect(early.body.error).toBe('authorization_pending');
+
+    await app.http.get('/api/auth/device').query({ user_code }).set(user).expect(200);
+    await app.http
+      .post('/api/auth/device/approve')
+      .set(user)
+      .send({ userCode: user_code })
+      .expect(200);
+
+    // The watch waits 5 seconds between tries. Skip that here.
+    await app.db.execute(sql`update device_code set last_polled_at = null`);
+    const { body } = await poll(device_code).expect(200);
+    const watch = { Authorization: `Bearer ${body.access_token}` };
+    const device = await newDevice(app, watch, 'Galaxy Watch Ultra');
+    await app.http.post('/api/auth/sign-out').set(watch).send({}).expect(200);
+    await app.http.get('/v1/devices').set(watch).expect(401);
+
+    await upload(app, device, 0, sampleBlock(now)).expect(201);
+    const list = await app.http.get('/v1/devices').set(user).expect(200);
+    expect(list.body).toMatchObject([{ id: device.id, name: 'Galaxy Watch Ultra' }]);
+    expect(JSON.stringify(list.body)).not.toContain('oken');
+  });
+
+  test('refuses unknown clients, and approval without a login', async () => {
+    await app.http.post('/api/auth/device/code').send({ client_id: 'other' }).expect(400);
+    const { user_code } = await start();
+    await app.http.post('/api/auth/device/approve').send({ userCode: user_code }).expect(401);
+  });
+});
+
+describe('uploading', () => {
+  let user: Record<string, string>;
+  let device: { id: string; token: string };
+  beforeAll(async () => {
+    user = await newUser(app, 'upload@example.com');
+    device = await newDevice(app, user);
+  });
+
+  test('a block comes back exactly as it was sent', async () => {
+    const body = sampleBlock(now, 7500);
+    await upload(app, device, 0, body).expect(201);
+    const { body: page } = await app.http.get('/v1/blocks').set(user).expect(200);
+    expect(page.blocks).toHaveLength(1);
+    expect(page.blocks[0]).toMatchObject({ boot: BOOT, seq: 0, bytes: body.byteLength });
+    const file = await app.http
+      .get(`/v1/blocks/${page.blocks[0].id}`)
+      .set(user)
+      .responseType('blob')
+      .expect(200);
+    expect(Buffer.compare(file.body, body)).toBe(0);
+    expect(decodeBlock(gunzipSync(file.body))[0]).toMatchObject({ name: 'ppg', count: 7500 });
+  });
+
+  test('sending twice changes nothing, sending something else under that name is refused', async () => {
+    const body = sampleBlock(now);
+    await upload(app, device, 1, body).expect(201);
+    await upload(app, device, 1, body).expect(200);
+    await upload(app, device, 1, sampleBlock(now + 1)).expect(409);
+    const both = await Promise.all([2, 2].map((seq) => upload(app, device, seq, body)));
+    expect(both.every((r) => r.status === 200 || r.status === 201)).toBe(true);
+  });
+
+  test.each([
+    ['not gzip', 10, Buffer.from('hello')],
+    ['gzip of something else', 10, gzipSync('hello')],
+    ['negative number', -1, sampleBlock(now)],
+    ['number too big', 3_000_000_000, sampleBlock(now)],
+    ['zip bomb', 10, gzipSync(Buffer.alloc(40 * 1024 * 1024))],
+  ])('refuses %s', async (_name, seq, body) => {
+    await upload(app, device, seq, body).expect(400);
+  });
+
+  test('refuses more than 4 MB', async () => {
+    await upload(app, device, 10, Buffer.alloc(5 * 1024 * 1024)).expect(413);
+  });
+
+  test('a failure in storage is an error, so that the watch keeps its copy', async () => {
+    const put = app.storage.put;
+    app.storage.put = () => Promise.reject(new Error('bucket is down'));
+    await upload(app, device, 20, sampleBlock(now)).expect(500);
+    app.storage.put = put;
+    await upload(app, device, 20, sampleBlock(now)).expect(201);
+  });
+
+  test('a removed device can no longer upload', async () => {
+    const lost = await newDevice(app, user, 'Lost');
+    await app.http.delete(`/v1/devices/${lost.id}`).set(user).expect(204);
+    await upload(app, lost, 0, sampleBlock(now)).expect(401);
+  });
+});
+
+test('days are counted in the time zone that is asked for', async () => {
+  const user = await newUser(app, 'days@example.com');
+  const device = await newDevice(app, user);
+  // 17:00 UTC yesterday is already today in Manila.
+  const yesterday = new Date(now - 86_400_000);
+  yesterday.setUTCHours(17, 0, 0, 0);
+  await upload(app, device, 0, sampleBlock(yesterday.getTime(), 10)).expect(201);
+  await upload(app, device, 1, sampleBlock(yesterday.getTime() + 60_000, 5)).expect(201);
+
+  const day = (offset: number) => new Date(yesterday.getTime() + offset).toISOString().slice(0, 10);
+  const utc = await app.http.get('/v1/days').set(user).expect(200);
+  expect(utc.body).toMatchObject([{ day: day(0), streams: { ppg: 15, heart_rate: 2 } }]);
+  const manila = await app.http.get('/v1/days?tz=Asia/Manila').set(user).expect(200);
+  expect(manila.body).toMatchObject([{ day: day(8 * 3_600_000) }]);
+  await app.http.get('/v1/days?tz=Moon/Base').set(user).expect(400);
+});
+
+describe('two people on one server', () => {
+  let ana: Record<string, string>;
+  let ben: Record<string, string>;
+  let anaDevice: { id: string; token: string };
+  let benDevice: { id: string; token: string };
+  let anaBlock: number;
+
+  beforeAll(async () => {
+    ana = await newUser(app, 'ana@example.com');
+    ben = await newUser(app, 'ben@example.com');
+    anaDevice = await newDevice(app, ana, "Ana's watch");
+    benDevice = await newDevice(app, ben, "Ben's watch");
+    await upload(app, anaDevice, 0, sampleBlock(now)).expect(201);
+    const { body } = await app.http.get('/v1/blocks').set(ana).expect(200);
+    anaBlock = body.blocks[0].id;
+  });
+
+  test('Ben sees nothing of Ana', async () => {
+    expect((await app.http.get('/v1/blocks').set(ben).expect(200)).body.blocks).toEqual([]);
+    expect((await app.http.get('/v1/days').set(ben).expect(200)).body).toEqual([]);
+    const devices = (await app.http.get('/v1/devices').set(ben).expect(200)).body;
+    expect(devices.map((d: { name: string }) => d.name)).toEqual(["Ben's watch"]);
+    await app.http.get(`/v1/blocks/${anaBlock}`).set(ben).expect(404);
+    await app.http.get(`/v1/blocks/${anaBlock}`).set(ana).expect(200);
+  });
+
+  test("Ben can't remove Ana's watch or write into it", async () => {
+    await app.http.delete(`/v1/devices/${anaDevice.id}`).set(ben).expect(404);
+    const withBensToken = { id: anaDevice.id, token: benDevice.token };
+    await upload(app, withBensToken, 1, sampleBlock(now)).expect(401);
+    await upload(app, anaDevice, 1, sampleBlock(now)).expect(201);
+  });
+
+  test("a watch's token can't read anything, and a login can't upload", async () => {
+    const token = { Authorization: `Bearer ${anaDevice.token}` };
+    await app.http.get('/v1/blocks').set(token).expect(401);
+    await app.http.get('/v1/devices').set(token).expect(401);
+    const login = { id: anaDevice.id, token: ana['Authorization']!.slice(7) };
+    await upload(app, login, 5, sampleBlock(now)).expect(401);
+  });
+
+  test("the database refuses a block that names someone else's device", async () => {
+    const id = sql`(select id from "user" where email = 'ben@example.com')`;
+    const insert = app.db.execute(sql`
+      insert into block (user_id, device_id, boot, seq, sha256, bytes, streams, starts_at, ends_at)
+      values (${id}, ${anaDevice.id}, 'x', 0, '', 0, '[]', now(), now())`);
+    await expect(insert).rejects.toThrow();
+  });
+
+  test('deleting an account removes its files and rows, and nobody else’s', async () => {
+    await upload(app, benDevice, 0, sampleBlock(now)).expect(201);
+    const filesBefore = app.storage.files.size;
+    await app.http.post('/api/auth/delete-user').set(ana).send({ password: 'wrong' }).expect(400);
+    await app.http.post('/api/auth/delete-user').set(ana).send({ password: PASSWORD }).expect(200);
+
+    expect(app.storage.files.size).toBe(filesBefore - 2);
+    await app.http.get('/v1/blocks').set(ana).expect(401);
+    await upload(app, anaDevice, 9, sampleBlock(now)).expect(401);
+    const { rows } = await app.db.execute(
+      sql`select count(*)::int as n from block where device_id = ${anaDevice.id}`,
+    );
+    expect(rows[0]).toEqual({ n: 0 });
+    expect((await app.http.get('/v1/blocks').set(ben).expect(200)).body.blocks).toHaveLength(1);
+  });
+});
