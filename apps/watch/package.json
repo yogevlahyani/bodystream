@@ -1,0 +1,10 @@
+{
+  "name": "@watch-data/watch",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test:watch": "./gradlew :core:test :app:testDemoDebugUnitTest",
+    "install:demo": "./gradlew :app:installDemoDebug",
+    "install:samsung": "./gradlew :app:installSamsungDebug"
+  }
+}

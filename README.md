@@ -1,3 +1,122 @@
 # watch-data
 
-Raw sensor data from a Galaxy Watch to your own server.
+Saves the raw sensor data of a Galaxy Watch on your own server. Each person has their own account and sees only their own data.
+
+```
+watch ── records, keeps blocks on the watch ──HTTPS──> server ──> Postgres (who, when, what)
+                                                         │    └─> bucket   (the samples)
+phone ── account, pairing, what arrived ─────────────────┘
+```
+
+| Folder            | What                               | Made with                                                                                    |
+| ----------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| `apps/api`        | The server                         | NestJS, better-auth, Drizzle, Postgres, S3                                                   |
+| `apps/phone`      | Account, pairing, overview, delete | React Native (Expo)                                                                          |
+| `apps/watch`      | Records and uploads                | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
+| `packages/blocks` | The file format, read and checked  | TypeScript                                                                                   |
+
+## What it records
+
+| Stream              | Rate                           | Columns                                                                                    | From    |
+| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------ | ------- |
+| `ppg`               | 25 Hz                          | green, ir, red (raw light sensor counts), each with a status                               | Samsung |
+| `accelerometer`     | 25 Hz                          | x, y, z raw. m/s² = value × 9.81 / 4095.94                                                 | Samsung |
+| `heart_rate`        | 1 Hz                           | bpm, status                                                                                | Samsung |
+| `beats`             | each beat                      | interval in ms, status. With the screen off, a whole batch has the time of its first point | Samsung |
+| `skin_temperature`  | when the watch measures        | object (skin), ambient, status, in °C                                                      | Samsung |
+| `gyroscope`         | 25 Hz                          | x, y, z in rad/s                                                                           | Android |
+| `magnetometer`      | 5 Hz                           | x, y, z in µT                                                                              | Android |
+| `pressure`, `light` | 1 Hz                           | hPa, lux                                                                                   | Android |
+| `steps`, `worn`     | on change                      | steps since the watch started; 1 on the wrist, 0 off                                       | Android |
+| `ecg`               | 500 Hz, 30 s when you press it | mV, green light, lead off (0 = finger on the button), sequence                             | Samsung |
+| `ppg_100hz`         | 100 Hz, 30 s when you press it | as `ppg`                                                                                   | Samsung |
+| `oxygen`            | 30 s when you press it         | SpO₂ %, bpm, status (2 = done)                                                             | Samsung |
+
+Status 0 is normal, except for `heart_rate`, where it is 1. A missing number is -2147483648, a missing decimal is NaN. Samsung explains the other status values in its [API reference](https://developer.samsung.com/health/sensor/api-reference/overview-summary.html).
+
+Samsung allows ECG, 100 Hz light and oxygen only for 30 seconds, one at a time, with the app on screen. Continuous readings during those 30 seconds may be off. Left out: body composition (needs your height, weight, age and sex), sweat loss, and skin conductance, which starts with the Watch8.
+
+This is for fitness and wellness only. It is not a medical device.
+
+## Run it on your computer
+
+Needs Node 22.13+, pnpm and Docker.
+
+```sh
+pnpm install
+docker compose up -d
+cp apps/api/.env.example apps/api/.env
+pnpm build
+cd apps/api && DATABASE_URL=postgres://postgres:postgres@localhost:5432/watch_data pnpm db:migrate && cd ../..
+pnpm dev
+```
+
+- **Tests:** `DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres pnpm test`. They make and drop their own databases.
+- **Phone app:** `pnpm --filter @watch-data/phone android`, with `EXPO_PUBLIC_API_URL` set as in `.env.example`.
+- **Watch app without a watch:** `pnpm --filter @watch-data/watch install:demo` puts a version with made-up signals on a Wear OS emulator.
+
+## Put it on your watch
+
+1. Download the Samsung Health Sensor SDK (1.4.1) from [Samsung](https://developer.samsung.com/health/sensor/overview.html) and copy `samsung-health-sensor-api.aar` to `apps/watch/app/libs/`. Git ignores it, because Samsung's licence covers it.
+2. On the watch, open Settings, Apps, Health Sensor Service, tap its title about ten times and turn on **Developer mode**. Without a Samsung partnership the SDK works only that way.
+3. Turn on developer options and wireless debugging on the watch, and connect with `adb pair` and `adb connect`.
+4. Install: `cd apps/watch && ./gradlew :app:installSamsungDebug -Pwatchdata.server=https://YOUR-SERVER`
+5. On the watch, open **Watch data**, press **Pair with phone** and type the code into the phone app. Then press **Record** and allow the sensors, choosing "all the time" when it asks.
+
+Anyone can have an account, but each watch needs steps 1 to 4. Handing out the watch app without them takes Samsung's partner program.
+
+## Deploy
+
+The server is one container (`apps/api/Dockerfile`, built from the repo root). It needs Postgres and an S3 bucket.
+
+- **Before each release:** `node dist/migrate.js`
+- **Health check:** `/health`
+- **Variables:** see `apps/api/.env.example`
+
+On Railway: a Postgres, a bucket and this repo in one project, with **Wait for CI** on, so that `main` goes live only after the tests pass. Then set the GitHub variable `API_URL` and run the **Phone APK** workflow for an app you can install.
+
+**Who can sign up:** only people who know `SIGNUP_CODE`. Change it at any time. Empty means nobody.
+
+## Get your data out
+
+```python
+import gzip, json, numpy as np, requests
+
+URL = "https://YOUR-SERVER"
+login = requests.post(f"{URL}/api/auth/sign-in/email", json={"email": "...", "password": "..."})
+me = {"Authorization": f"Bearer {login.headers['set-auth-token']}"}
+
+def read(raw):
+    raw = gzip.decompress(raw)
+    size = int.from_bytes(raw[4:8], "little")
+    at, streams = 8 + size, {}
+    for s in json.loads(raw[8:at])["streams"]:
+        streams[s["name"]] = columns = {}
+        for name, kind in s["columns"]:
+            columns[name] = np.frombuffer(raw, {"i64": "<i8", "i32": "<i4", "f32": "<f4"}[kind], s["count"], at)
+            at += columns[name].nbytes
+    return streams
+
+after = 0  # keep the last id somewhere, and next time you get only what is new
+while blocks := requests.get(f"{URL}/v1/blocks", headers=me, params={"after": after}).json()["blocks"]:
+    for block in blocks:
+        streams = read(requests.get(f"{URL}/v1/blocks/{block['id']}", headers=me).content)
+        print(block["startsAt"], {name: len(c["t"]) for name, c in streams.items()})
+        after = block["id"]
+```
+
+`t` is Unix time in milliseconds. `GET /v1/blocks` gives up to 500 at a time and also takes `from` and `to`.
+
+## How it keeps data safe
+
+- **From other users:** every query takes the user from the login, never from the request. The database also refuses a block whose user doesn't own the device. `apps/api/test/api.test.ts` checks that one person can't see, change or upload into another's data.
+- **On the watch:** it holds a token that can only upload, for that watch only. **Remove** in the phone app ends it. The server keeps only its hash.
+- **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
+- **What the server can see:** everything. The samples are not encrypted against whoever runs the server or the bucket.
+- **Deleting an account** removes its files and rows.
+- **Not there yet:** a forgotten password can't be reset, because the server sends no mail.
+- **Blocks that wait on a watch** go to the account it is paired with at that moment. Upload before you hand the watch to someone else.
+
+## License
+
+[MIT](LICENSE). Samsung's SDK is not part of this repo and has its own terms. This project has no connection to Samsung.
