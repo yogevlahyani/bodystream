@@ -109,8 +109,8 @@ export function Home({ email }: { email: string }) {
       )}
       {latest && lacksBodySensors(latest) && (
         <Notice>
-          Only movement sensors came through. For heart, light, skin temperature, ECG and oxygen,
-          press Record on the watch and see what it says is missing.
+          Only movement sensors came through. Heart, light, skin temperature, ECG and oxygen need
+          Samsung's developer mode on the watch. Press Record there and see what it says.
         </Notice>
       )}
       {days?.map((day) => (
@@ -129,7 +129,7 @@ function DayCard({ day }: { day: Day }) {
       <Side end={<Quiet>{megabytes(day.bytes)}</Quiet>}>
         <Heading>{dayName(day.day)}</Heading>
       </Side>
-      <Group>Recorded all day</Group>
+      <Group>All day, how much was recorded</Group>
       {allDay.map((line) => (
         <Row key={line.label} {...line} />
       ))}

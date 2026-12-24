@@ -78,6 +78,10 @@ Obtainium runs on the phone and can't install or update the watch app. The next 
 
 To update the watch app, `git pull` and do step 4 again.
 
+![The watch app: pairing code, recording, an ECG and the settings](docs/watch.png)
+
+If a sensor gives nothing, the watch says why under **Recording**.
+
 Anyone can have an account, but each watch needs steps 1 to 4. The releases have no watch app, because Samsung has to approve and sign off an app with its SDK before anyone hands it out.
 
 ## Deploy
