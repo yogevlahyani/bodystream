@@ -11,6 +11,7 @@ import { BlockFormatError, inspectBlock, type StreamStats } from '@bodystream/bl
 import { and, eq, gt, gte, lt, type SQL, sql } from 'drizzle-orm';
 import { sha256, userPrefix } from './auth.js';
 import { DB, type Db } from './db.js';
+import { type Minutes, summarize } from './minutes.js';
 import { block } from './schema.js';
 import { STORAGE, type Storage } from './storage.js';
 
@@ -35,21 +36,29 @@ export interface BlockName {
   seq: number;
 }
 
-const keyOf = (userId: string, { deviceId, boot, seq }: BlockName) =>
+/** Where a block's file is in the bucket. */
+export const keyOf = (userId: string, { deviceId, boot, seq }: BlockName) =>
   `${userPrefix(userId)}${deviceId}/${boot}-${seq}.wd1.gz`;
 
-async function inspect(body: Buffer): Promise<StreamStats[]> {
+async function inspect(body: Buffer): Promise<{ streams: StreamStats[]; minutes: Minutes | null }> {
   let bytes: Buffer;
   try {
     bytes = await unzip(body, { maxOutputLength: MAX_UNZIPPED });
   } catch {
     throw new BadRequestException('Not gzip, or too big when unpacked');
   }
+  let streams: StreamStats[];
   try {
-    return inspectBlock(bytes);
+    streams = inspectBlock(bytes);
   } catch (error) {
     if (error instanceof BlockFormatError) throw new BadRequestException(error.message);
     throw error;
+  }
+  try {
+    return { streams, minutes: summarize(bytes) };
+  } catch {
+    // The samples matter more. AveragesService tries again later and says what is wrong.
+    return { streams, minutes: null };
   }
 }
 
@@ -66,7 +75,7 @@ export class BlocksService {
     const known = await this.checkRepeat(name, hash);
     if (known) return { created: false };
 
-    const streams = await inspect(body);
+    const { streams, minutes } = await inspect(body);
     await this.storage.put(keyOf(userId, name), body);
     const inserted = await this.db
       .insert(block)
@@ -76,6 +85,7 @@ export class BlocksService {
         sha256: hash,
         bytes: body.byteLength,
         streams,
+        minutes,
         startsAt: new Date(Math.min(...streams.map((s) => s.from))),
         endsAt: new Date(Math.max(...streams.map((s) => s.to))),
       })

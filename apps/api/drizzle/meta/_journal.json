@@ -22,6 +22,13 @@
       "when": 1798161007636,
       "tag": "0002_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798204583682,
+      "tag": "0003_mcp",
+      "breakpoints": true
     }
   ]
 }

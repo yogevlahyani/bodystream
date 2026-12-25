@@ -102,6 +102,28 @@ All of this is off until you turn it on under **This phone** in the app (Android
 - **Accuracy:** Android can notice a place some minutes late. A place is a circle of 120 m.
 - **Turning it off:** the switch stops it. **Delete phone use and places** removes what the server has. Signing out turns everything off and forgets the places on that phone.
 
+## Connect Claude to it
+
+The server speaks [MCP](https://modelcontextprotocol.io), so an assistant can answer questions about your data and compare it with what your other connectors know.
+
+1. In Claude, add a custom connector with the address `https://YOUR-SERVER/mcp`. Leave the advanced settings empty.
+2. Press **Connect**, sign in with your Bodystream account and press **Allow**.
+
+| It can ask for    | What it gets                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| `get_status`      | First and newest data, whether the watch records, the metrics and the names of labels         |
+| `get_averages`    | Average, lowest and highest per minute, 5 or 15 minutes, hour or day, up to 31 days at a time |
+| `compare_periods` | The same as one line for each workout, night or label, up to 50                               |
+| `list_labels`     | Your labels                                                                                   |
+| `list_activity`   | Your notes, when you were at the places you named, and when the phone's screen was on         |
+
+The metrics are heart rate, heart rate variability, movement, rotation, steps, skin and ambient temperature, light, air pressure and blood oxygen. The server makes the per-minute numbers when a file arrives, and for older files after it starts.
+
+- **Missing data stays missing:** every average of a steady sensor comes with `coverage`, the share of the time that has usable data. An empty stretch is `null`, never a guess. Steps, light and temperatures arrive only now and then, so they have no coverage of their own.
+- **Movement** is the spread of the acceleration within a minute, in milli-g. **Variability** is RMSSD from the watch's own beat intervals, without jumps of more than a fifth. Trust it at rest, not while moving.
+- **It only reads.** It gets no raw samples, and not which apps you use.
+- **To end it,** open `https://YOUR-SERVER/connect`, sign in and press **Disconnect**. It works at once.
+
 ## Deploy
 
 The server is one container (`apps/api/Dockerfile`, built from the repo root). It needs Postgres and an S3 bucket.
@@ -112,7 +134,7 @@ The server is one container (`apps/api/Dockerfile`, built from the repo root). I
 
 On Railway: a Postgres, a bucket and this repo in one project, with **Wait for CI** on, so that `main` goes live only after the tests pass.
 
-**Who can sign up:** only people who know `SIGNUP_CODE`. Change it at any time. Empty means nobody.
+**Who can sign up:** only people who know `SIGNUP_CODE`. Change it at any time. Empty means nobody. Connecting an app needs an account and never makes one.
 
 ## Release the phone app
 
@@ -183,6 +205,7 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
 
 - **From other users:** every query takes the user from the login, never from the request. The database also refuses a block whose user doesn't own the device. `apps/api/test/api.test.ts` checks that one person can't see, change or upload into another's data.
 - **On the watch:** it holds a token that can only upload, for that watch only. **Remove** in the phone app ends it. The server keeps only its hash.
+- **From apps:** an app signs in with OAuth, never with your password. Its token opens only `/mcp`, which only reads, and only your data. No app can register itself: the server accepts only those in `MCP_CLIENTS`, which is Claude unless you change it. `apps/api/test/mcp.test.ts` checks this.
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
 - **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.
 - **Deleting an account** removes its files and rows.

@@ -5,6 +5,7 @@ import { encodeBlock } from '@bodystream/blocks';
 import { Client } from 'pg';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { AveragesService } from '../src/averages.service.js';
 import { createDb, DB, type Db } from '../src/db.js';
 import { loadEnv } from '../src/env.js';
 import { runMigrations } from '../src/migrate.js';
@@ -21,7 +22,10 @@ const admin = async (sql: string) => {
 };
 
 /** A real server on a fresh database of its own. */
-export async function startApp(overrides: Record<string, string> = {}) {
+export async function startApp(
+  overrides: Record<string, string> = {},
+  fetchClientMetadata?: Parameters<typeof createApp>[2],
+) {
   const base = process.env['DATABASE_URL'];
   if (!base) throw new Error('Set DATABASE_URL to a Postgres that tests may create databases in');
   const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -47,12 +51,15 @@ export async function startApp(overrides: Record<string, string> = {}) {
       ...overrides,
     }),
     storage,
+    fetchClientMetadata,
   );
   await app.init();
   return {
     http: request(app.getHttpServer()),
     db: app.get<Db>(DB),
+    averages: app.get(AveragesService),
     storage,
+    listen: (port: number) => app.listen(port),
     stop: async () => {
       await app.close();
       await admin(`drop database ${name} with (force)`);

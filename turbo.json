@@ -5,6 +5,6 @@
     "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true },
     "lint": { "dependsOn": ["^build"] },
     "typecheck": { "dependsOn": ["^build"] },
-    "test": { "dependsOn": ["^build"], "env": ["DATABASE_URL", "S3_*"] }
+    "test": { "dependsOn": ["^build"], "env": ["DATABASE_URL", "S3_*", "CHROME"] }
   }
 }
