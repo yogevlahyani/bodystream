@@ -1,14 +1,25 @@
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { Alert, AppState } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
+import { phoneUse } from '../modules/phone-use';
 import * as api from '../src/api';
 import { auth } from '../src/auth';
 import { Home } from '../src/Home';
+import * as tracking from '../src/tracking';
 
 jest.mock('../src/auth', () => ({
   getServer: () => 'https://test',
   auth: { signOut: jest.fn(), deleteUser: jest.fn() },
 }));
 jest.mock('../src/api');
+jest.mock('../src/tracking', () => ({
+  getTracking: jest.fn(),
+  sendTracking: jest.fn(),
+  forgetTracking: jest.fn(),
+  setPhoneUse: jest.fn(),
+}));
+jest.mock('../modules/phone-use', () => ({
+  phoneUse: { isAllowed: jest.fn(), openSettings: jest.fn() },
+}));
 
 const mocked = jest.mocked(api);
 const watch = {
@@ -18,6 +29,14 @@ const watch = {
   revokedAt: null,
 };
 
+const off: tracking.Tracking = {
+  owner: 'me@example.com',
+  phoneUse: false,
+  sentUntil: 0,
+  places: [],
+  here: null,
+  waiting: [],
+};
 const night = +new Date(2026, 11, 25, 0, 30);
 
 beforeEach(() => {
@@ -37,6 +56,11 @@ beforeEach(() => {
   ]);
   mocked.getLabels.mockResolvedValue([]);
   mocked.getLive.mockResolvedValue([]);
+  mocked.getActivity.mockResolvedValue([]);
+  Platform.OS = 'android';
+  jest.mocked(tracking.sendTracking).mockResolvedValue();
+  jest.mocked(tracking.forgetTracking).mockResolvedValue();
+  jest.mocked(tracking.getTracking).mockResolvedValue(off);
 });
 
 test('shows what arrived, what is missing, and the watches that can still send', async () => {
@@ -96,6 +120,40 @@ test('adds a label, and gives one from the watch its name', async () => {
     startsAt: new Date(2026, 11, 25, 23, 50).toISOString(),
     endsAt: new Date(2026, 11, 26, 0, 20).toISOString(),
   });
+});
+
+test('phone use is off until it is turned on, and then Android has to allow it', async () => {
+  const user = userEvent.setup();
+  await render(<Home email="me@example.com" />);
+  const toggle = await screen.findByRole('switch', { name: 'Phone use' });
+  expect(toggle).not.toBeChecked();
+  jest.mocked(tracking.setPhoneUse).mockResolvedValue({ ...off, phoneUse: true });
+  await user.press(toggle);
+  expect(tracking.setPhoneUse).toHaveBeenCalledWith('me@example.com', true);
+  await user.press(await screen.findByRole('button', { name: "Open Android's settings" }));
+  expect(phoneUse!.openSettings).toHaveBeenCalled();
+});
+
+test('shows phone use and places of a day, and saves a note', async () => {
+  const day = (hours: number, minutes = 0) =>
+    new Date(new Date().setHours(hours, minutes, 0, 0)).toISOString();
+  mocked.getDays.mockResolvedValue([]);
+  mocked.getActivity.mockResolvedValue([
+    { kind: 'app', name: 'Maps', startsAt: day(0), endsAt: day(0, 20) },
+    { kind: 'screen', name: 'On', startsAt: day(0), endsAt: day(0, 30) },
+    { kind: 'place', name: 'Gym', startsAt: day(0, 5), endsAt: day(0, 50) },
+  ]);
+  const user = userEvent.setup();
+  await render(<Home email="me@example.com" />);
+  await user.press(await screen.findByRole('button', { name: 'Phone use: 30 min' }));
+  expect(screen.getByText('Maps')).toBeTruthy();
+  expect(screen.getByLabelText('Gym: 00:05 – 00:50')).toBeTruthy();
+
+  await user.type(screen.getByLabelText('Write what just happened'), 'Slept badly');
+  await user.press(screen.getByRole('button', { name: 'Save note' }));
+  expect(mocked.sendActivity).toHaveBeenCalledWith([
+    expect.objectContaining({ kind: 'note', name: 'Slept badly' }),
+  ]);
 });
 
 test('says so when only the movement sensors came through', async () => {

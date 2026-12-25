@@ -11,9 +11,24 @@
     "android": {
       "package": "io.github.yogevlahyani.bodystream.phone",
       "allowBackup": false,
-      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#0E3B43" }
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0E3B43"
+      }
     },
-    "ios": { "bundleIdentifier": "io.github.yogevlahyani.bodystream.phone" },
-    "plugins": ["expo-secure-store"]
+    "ios": {
+      "bundleIdentifier": "io.github.yogevlahyani.bodystream.phone"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      "expo-background-task"
+    ]
   }
 }

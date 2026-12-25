@@ -88,6 +88,32 @@ export const deleteLabel = async (id: string): Promise<void> => {
   await call(`/v1/labels/${id}`, 'DELETE');
 };
 
+export type Kind = 'app' | 'screen' | 'place' | 'note';
+
+/** Something the phone adds: an app in front, the screen on, a place or a note. */
+export interface Activity {
+  kind: Kind;
+  name: string;
+  startsAt: string;
+  /** Null while someone is still at the place. */
+  endsAt: string | null;
+}
+
+export async function getActivity(from: Date, to: Date): Promise<Activity[]> {
+  const query = `from=${from.toISOString()}&to=${to.toISOString()}`;
+  const { activity } = await (await call(`/v1/activity?${query}`)).json();
+  return activity as Activity[];
+}
+
+export const sendActivity = async (items: Activity[]): Promise<void> => {
+  await call('/v1/activity', 'POST', { items });
+};
+
+/** Deletes everything of one kind, or only what started at that moment. */
+export const deleteActivity = async (kind: Kind, at?: string): Promise<void> => {
+  await call(`/v1/activity?kind=${kind}${at ? `&at=${at}` : ''}`, 'DELETE');
+};
+
 export const removeDevice = async (id: string): Promise<void> => {
   await call(`/v1/devices/${id}`, 'DELETE');
 };
