@@ -14,6 +14,7 @@ jest.mock('../src/api');
 jest.mock('../src/tracking', () => ({
   getTracking: jest.fn(),
   sendTracking: jest.fn(),
+  endVisit: jest.fn(),
   forgetTracking: jest.fn(),
   setPhoneUse: jest.fn(),
 }));
@@ -60,6 +61,7 @@ beforeEach(() => {
   mocked.getActivity.mockResolvedValue([]);
   Platform.OS = 'android';
   jest.mocked(tracking.sendTracking).mockResolvedValue();
+  jest.mocked(tracking.endVisit).mockResolvedValue();
   jest.mocked(tracking.forgetTracking).mockResolvedValue();
   jest.mocked(tracking.getTracking).mockResolvedValue(off);
 });

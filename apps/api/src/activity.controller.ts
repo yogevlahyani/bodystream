@@ -63,6 +63,22 @@ export class ActivityController {
         target: [activity.userId, activity.kind, activity.startsAt],
         set: { name: sql`excluded.name`, endsAt: sql`excluded.ends_at` },
       });
+    if (body.items.some((item) => item.kind === 'place')) await this.endOldVisits(userId);
+  }
+
+  /**
+   * Someone is at one place at a time, so an open visit ends when the next one starts. The phone
+   * can't always send that end, for example after signing out.
+   */
+  private async endOldVisits(userId: string) {
+    await this.db.execute(sql`
+      update activity as old
+      set ends_at = (
+        select min(next.starts_at) from activity as next
+        where next.user_id = old.user_id and next.kind = 'place' and next.starts_at > old.starts_at
+      )
+      where old.user_id = ${userId} and old.kind = 'place' and old.ends_at is null
+    `);
   }
 
   /** Oldest first, at most 5,000. For more, ask again from the last start. */

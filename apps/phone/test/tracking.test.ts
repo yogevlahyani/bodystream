@@ -3,6 +3,7 @@ import { phoneUse } from '../modules/phone-use';
 import { type Activity, sendActivity } from '../src/api';
 import {
   addPlace,
+  endVisit,
   forgetTracking,
   getTracking,
   removePlace,
@@ -148,6 +149,14 @@ test('notices by itself when Android missed the leaving, but not at the edge', a
   const before = sent().length;
   await sendTracking();
   expect(sent()).toHaveLength(before);
+});
+
+test('ends the visit on the server when someone signs out', async () => {
+  await endVisit();
+  expect(send).not.toHaveBeenCalled();
+  await addPlace(me, 'Gym');
+  await endVisit();
+  expect(sent().at(-1)).toMatchObject({ name: 'Gym', endsAt: expect.any(String) });
 });
 
 test('refuses a place without the permission, and says what is missing', async () => {
