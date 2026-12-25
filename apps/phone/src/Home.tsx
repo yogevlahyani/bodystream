@@ -192,12 +192,7 @@ export function Home({ email }: { email: string }) {
           )}
         </Page>
       </Hideable>
-      {tab === 'History' && (
-        <Page refreshControl={refreshControl}>
-          <TitleBar>History</TitleBar>
-          <History version={version} />
-        </Page>
-      )}
+      {tab === 'History' && <History refreshControl={refreshControl} version={version} />}
       {tab === 'Settings' && (
         <Page>
           <TitleBar>Settings</TitleBar>

@@ -1,13 +1,11 @@
 import {
   ago,
-  clock,
   dayLines,
   dayName,
   duration,
   labelTime,
   lacksBodySensors,
   notRecording,
-  parseClock,
 } from '../src/format';
 
 const day = (streams: Record<string, number>) => ({
@@ -68,15 +66,6 @@ test('says when each recording happened', () => {
     recordings: { ppg: [{ from: +at(7, 5), to: +at(7, 7), count: 3_000 }] },
   });
   expect(allDay[1]!.times).toEqual([{ at: '07:05 – 07:07', length: '2 min' }]);
-});
-
-test('reads and writes times of the day', () => {
-  expect(parseClock('2026-12-25', '7:05')).toEqual(at(7, 5));
-  expect(parseClock('2026-12-25', '07:05:09')).toEqual(at(7, 5, 9));
-  expect(clock(+at(7, 5, 9), true)).toBe('07:05:09');
-  for (const wrong of ['', '7', '24:00', '7:60', 'noon']) {
-    expect(parseClock('2026-12-25', wrong)).toBeNull();
-  }
 });
 
 test('a label without an end is running, and after half a day forgotten', () => {

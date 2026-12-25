@@ -1,4 +1,5 @@
-import type { ComponentProps, PropsWithChildren, ReactElement } from 'react';
+import { Children } from 'react';
+import type { ComponentProps, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -19,6 +20,9 @@ export const color = {
   accent: '#0F6B6B',
   danger: '#B3261E',
   line: '#D5DEDF',
+  /** Behind a chart, where a label or a note is. */
+  label: '#FBE3B4',
+  note: '#E2DAF6',
 };
 
 export const Screen = (props: PageProps) => (
@@ -28,11 +32,14 @@ export const Screen = (props: PageProps) => (
 );
 
 type PageProps = PropsWithChildren<
-  Pick<ComponentProps<typeof ScrollView>, 'refreshControl' | 'onScroll'>
+  Pick<ComponentProps<typeof ScrollView>, 'refreshControl' | 'onScroll'> & {
+    /** Stays at the bottom, above the keyboard. */
+    footer?: ReactNode;
+  }
 >;
 
 /** What scrolls, above the keyboard. */
-export const Page = ({ children, ...props }: PageProps) => (
+export const Page = ({ children, footer, ...props }: PageProps) => (
   <KeyboardAvoidingView style={styles.fill} behavior="padding">
     <ScrollView
       contentContainerStyle={styles.content}
@@ -42,7 +49,22 @@ export const Page = ({ children, ...props }: PageProps) => (
     >
       {children}
     </ScrollView>
+    {footer}
   </KeyboardAvoidingView>
+);
+
+/** What can be done with something on the page above it. */
+export const Panel = ({ children }: PropsWithChildren) => (
+  <View style={styles.panel}>{children}</View>
+);
+
+/** Buttons side by side. */
+export const Buttons = ({ children }: PropsWithChildren) => (
+  <View style={styles.buttons}>
+    {Children.map(children, (child) => (
+      <View style={styles.fill}>{child}</View>
+    ))}
+  </View>
 );
 
 /** The pages of the app, with their names at the bottom. A hidden page keeps what it shows. */
@@ -258,11 +280,14 @@ export function Row({
   value,
   onPress,
   open,
+  dot,
 }: {
   label: string;
   value: string | null;
   onPress?: () => void;
   open?: boolean;
+  /** The color of a dot before the label. */
+  dot?: string;
 }) {
   const words = [styles.body, value === null && styles.missing];
   return (
@@ -274,6 +299,7 @@ export function Row({
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.faded]}
     >
+      {dot && <View style={[styles.dot, { backgroundColor: dot }]} />}
       <Text style={[words, styles.rowLabel]}>{label}</Text>
       <Text style={[words, value !== null && styles.value]}>{value ?? 'Nothing'}</Text>
       {open !== undefined && (
@@ -428,6 +454,16 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.background },
   fill: { flex: 1 },
   hidden: { display: 'none' },
+  panel: {
+    backgroundColor: color.card,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    gap: 10,
+    boxShadow: '0 -2px 12px rgba(18, 41, 46, 0.12)',
+  },
+  buttons: { flexDirection: 'row', gap: 8 },
   tabs: {
     flexDirection: 'row',
     backgroundColor: color.card,
@@ -496,6 +532,7 @@ const styles = StyleSheet.create({
   group: { fontSize: 13, fontWeight: '600', color: color.quiet, marginTop: 8 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sideStart: { flex: 1, gap: 2 },
+  dot: { width: 14, height: 14, borderRadius: 4, marginTop: 4 },
   missing: { color: '#7A898C', fontWeight: '400' },
   heading: { fontSize: 18, fontWeight: '600', color: color.text },
   body: { fontSize: 16, color: color.text, flexShrink: 1 },

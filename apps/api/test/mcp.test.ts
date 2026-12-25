@@ -317,6 +317,7 @@ describe('asking', () => {
     const items = [
       { kind: 'place', name: 'Gym', startsAt: at(0), endsAt: null },
       { kind: 'note', name: 'Slept badly', startsAt: at(1), endsAt: at(1) },
+      { kind: 'note', name: 'Stairs', startsAt: at(4), endsAt: at(6) },
       { kind: 'app', name: 'Secret app', startsAt: at(2), endsAt: at(3) },
     ];
     await app.http.post('/v1/activity').set(user).send({ items }).expect(204);
@@ -425,6 +426,7 @@ describe('asking', () => {
     expect((await call(ana, 'list_activity', { kinds, ...period })).activity).toEqual([
       { kind: 'place', name: 'Gym', from: start(0), to: null },
       { kind: 'note', text: 'Slept badly', at: start(1) },
+      { kind: 'note', text: 'Stairs', from: start(4), to: start(6) },
     ]);
     const refused = await call(ana, 'list_activity', { kinds: ['app'], ...period });
     expect(refused.error).toBeTruthy();
