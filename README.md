@@ -102,6 +102,18 @@ The first page of the phone app, or `https://YOUR-SERVER/body/` in a browser, sh
 
 The page is `apps/api/browser` (three.js, no bundler). In the phone app it gets the values from the app, so your login never goes into the page. `scripts/make-body/make.py` made the models in `apps/api/public/body`.
 
+## The body that moves with you (a test)
+
+`https://YOUR-SERVER/body/moving/` in a browser shows a body that moves with your watch, a second or so behind. `?demo` at the end plays recordings of another person, without a login.
+
+- **Measured:** how the forearm with the watch tilts and turns.
+- **Guessed, by a small model:** where that arm points, and the whole rest of the body. Which way you face and how high you are, nobody can tell from a watch: the body always faces you and stands on the floor.
+- **How good:** on 14 people of Carnegie Mellon's recordings it never saw, with signals computed from the recordings, the joints are 8 cm off on average. A body that never moves is 11 cm off. Walking is best (6 cm). It recognises 28% of sitting and squatting, and mostly misses lying.
+- **Your watch:** choose the wrist, and where the side with the buttons points. Let the arm hang: the page has to say that the forearm is about 80° down. If it says up, choose the other one.
+- **Without the gyroscope**, which goes quiet while the watch sleeps, it goes on with the accelerometer.
+
+The model (`apps/api/public/body/pose.bin`, 1.3 million numbers) runs in the browser. `scripts/make-pose` trained it on [CMU's motion capture database](https://mocap.cs.cmu.edu), which is free for any use, in 42 minutes without a graphics card. It has learned to use a phone in a pocket too, but the page doesn't do that yet.
+
 ## Run it on your computer
 
 Needs Node 22.13+, pnpm and Docker.

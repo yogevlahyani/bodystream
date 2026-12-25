@@ -6,3 +6,5 @@ apps/watch
 apps/api/drizzle
 apps/phone/android
 apps/phone/ios
+apps/api/public/body/sample.json
+apps/api/test/fixtures
