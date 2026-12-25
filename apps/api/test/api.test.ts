@@ -1,5 +1,5 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { decodeBlock } from '@bodystream/blocks';
+import { decodeBlock, encodeBlock } from '@bodystream/blocks';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
@@ -210,6 +210,30 @@ test('says when each stream recorded, and joins blocks that follow each other', 
   expect(body[0].recordings.ppg).toEqual([
     { from: noon + 3_600_000, to: noon + 3_600_000 + 49 * 40, count: 50 },
     { from: noon, to: noon + 60_000 + 49 * 40, count: 100 },
+  ]);
+});
+
+test('a sample that the watch delivers late moves neither its block nor other recordings', async () => {
+  const user = await newUser(app, 'late@example.com');
+  const device = await newDevice(app, user);
+  const midnight = new Date(now - 86_400_000).setUTCHours(0, 0, 0, 0);
+  const minute = 60_000;
+  const add = (seq: number, start: number, step?: number) => {
+    const t = Array.from({ length: 300 }, (_, i) => start + i * 1_000);
+    const one = [['t', 'i64'] as [string, 'i64'], ['value', 'i32'] as [string, 'i32']];
+    const streams = [{ name: 'pressure', columns: one, data: { t, value: t.map(() => 1) } }];
+    if (step) streams.push({ name: 'steps', columns: one, data: { t: [step], value: [1] } });
+    return upload(app, device, seq, gzipSync(encodeBlock(streams))).expect(201);
+  };
+  await add(0, midnight + 5 * minute, midnight - 50 * minute);
+  await add(1, midnight + 10 * minute);
+  await add(2, midnight + 70 * minute, midnight + 15 * minute);
+  const { body } = await app.http.get('/v1/days').set(user).expect(200);
+  expect(body).toHaveLength(1);
+  const lasts = 299_000;
+  expect(body[0].recordings.pressure).toEqual([
+    { from: midnight + 70 * minute, to: midnight + 70 * minute + lasts, count: 300 },
+    { from: midnight + 5 * minute, to: midnight + 10 * minute + lasts, count: 600 },
   ]);
 });
 

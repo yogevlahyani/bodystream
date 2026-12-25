@@ -20,19 +20,20 @@ const MEASURED: Kind[] = [
   ['ecg', 'ECG', 500],
   ['ppg_100hz', 'Fast light', 100],
 ];
-const ALSO: Record<string, string> = {
-  beats: 'time between heartbeats',
-  magnetometer: 'compass',
-  pressure: 'air pressure',
-  light: 'room light',
-  steps: 'steps',
-  watch: 'battery and screen of the watch',
-  room_noise: 'noise in the room',
-  room_light: 'light in the room',
-  room_air: 'temperature and humidity in the room',
-  room_co2: 'CO2 in the room',
-  worn: 'on or off the wrist',
-};
+const ALSO: [stream: string, label: string, perSecond?: number][] = [
+  ['pressure', 'Air pressure', 1],
+  ['magnetometer', 'Compass', 5],
+  // These come only when something changes, so their number says nothing about time.
+  ['light', 'Room light'],
+  ['beats', 'Time between heartbeats'],
+  ['steps', 'Steps'],
+  ['worn', 'On or off the wrist'],
+  ['watch', 'Battery and screen'],
+  ['room_noise', 'Noise in the room'],
+  ['room_light', 'Light in the room'],
+  ['room_air', 'Air in the room'],
+  ['room_co2', 'CO2 in the room'],
+];
 
 export function duration(seconds: number) {
   if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
@@ -61,9 +62,9 @@ export function dayLines({ streams, recordings }: Day) {
     time(['gyroscope', 'Rotation', 25]),
   ];
   const measured = [...MEASURED.map(time), line('oxygen', 'Blood oxygen', readings)];
-  const also = Object.keys(ALSO)
-    .filter((stream) => streams[stream])
-    .map((stream) => ALSO[stream]!);
+  const also = ALSO.filter(([stream]) => streams[stream]).map(([stream, label, perSecond]) =>
+    perSecond ? time([stream, label, perSecond]) : line(stream, label, readings),
+  );
   return { allDay, measured, also };
 }
 

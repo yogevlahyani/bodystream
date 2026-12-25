@@ -301,7 +301,8 @@ function DayCard({
           {measured.map(row)}
         </>
       )}
-      {also.length > 0 && <Quiet>Also stored: {also.join(', ')}.</Quiet>}
+      {also.length > 0 && <Group>Also stored</Group>}
+      {also.map(row)}
     </Card>
   );
 }

@@ -141,7 +141,8 @@ export class BlocksService {
 
   /**
    * What arrived per day, newest day first: samples per stream, and when each stream recorded.
-   * A block counts for the day it starts in.
+   * A block counts for the day it ends in: a watch can deliver a sample of one sensor an hour late,
+   * with the right time, and then its block seems to start back then.
    */
   async days(userId: string, timeZone: string, limit: number) {
     const { rows } = await this.db.execute<{
@@ -149,10 +150,10 @@ export class BlocksService {
       bytes: number;
       streams: StreamStats[];
     }>(sql`
-      select to_char(starts_at at time zone ${timeZone}, 'YYYY-MM-DD') as day, bytes, streams
+      select to_char(ends_at at time zone ${timeZone}, 'YYYY-MM-DD') as day, bytes, streams
       from block
-      where user_id = ${userId} and starts_at > now() - make_interval(days => ${limit + 1})
-      order by starts_at desc
+      where user_id = ${userId} and ends_at > now() - make_interval(days => ${limit + 1})
+      order by ends_at desc
     `);
     const days = new Map<string, Day>();
     for (const { day, bytes, streams } of rows) {
