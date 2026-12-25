@@ -150,6 +150,17 @@ export function dayName(day: string, now = new Date()) {
   });
 }
 
+/** The watch sends every half hour, so by now something is off. */
+const SILENT = 2 * 3_600_000;
+
+/** Why nothing new comes in, and what to do about it. Null while all is well. */
+export function notRecording(lastSeenAt: string | null, recording?: boolean, now = Date.now()) {
+  if (recording === false)
+    return "Your watch isn't recording. Open Bodystream on it and press Record.";
+  if (!lastSeenAt || now - Date.parse(lastSeenAt) < SILENT) return null;
+  return 'Your watch has been silent for hours. Open Bodystream on it and check that it says Recording.';
+}
+
 export function ago(iso: string | null, now = Date.now()) {
   if (!iso) return 'Nothing received yet';
   const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));

@@ -19,9 +19,10 @@ import {
   dayName,
   dayOf,
   lacksBodySensors,
-  type Line,
   liveLines,
   megabytes,
+  notRecording,
+  type Line,
 } from './format';
 import { BodyCard } from './Body';
 import { Labels } from './Labels';
@@ -236,10 +237,10 @@ function WatchCard({
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const warning = notRecording(device.lastSeenAt, live?.recording);
   const isLive = live !== undefined && live.recording && live.ageSeconds < LIVE_SECONDS;
   const state = () => {
-    if (!live || live.ageSeconds > 300) return ago(device.lastSeenAt);
-    if (!live.recording) return 'Not recording';
+    if (!live?.recording || live.ageSeconds > 300) return ago(device.lastSeenAt);
     return isLive ? 'Recording' : 'Recording. Live values start within a minute.';
   };
   return (
@@ -248,6 +249,7 @@ function WatchCard({
         <Heading>{device.name}</Heading>
         <Quiet>{state()}</Quiet>
       </Side>
+      {warning && <Notice>{warning}</Notice>}
       {live?.problem && <Notice>The watch says: {live.problem}</Notice>}
       {isLive &&
         (samples && Date.now() - samples.updatedAt < LIVE_SECONDS * 1_000 ? (

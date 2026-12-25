@@ -7,6 +7,7 @@ import {
   labelTime,
   lacksBodySensors,
   liveLines,
+  notRecording,
   parseClock,
 } from '../src/format';
 
@@ -95,4 +96,13 @@ test('a label without an end is running, and after half a day forgotten', () => 
   expect(labelTime({ ...label, startsAt: new Date().toISOString() })).toMatch(/– now$/);
   const old = new Date(Date.now() - 13 * 3_600_000).toISOString();
   expect(labelTime({ ...label, startsAt: old })).toMatch(/, no end$/);
+});
+
+test('warns when the watch stopped or went silent, and only then', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  expect(notRecording('2026-12-25T11:00:00Z', true, now)).toBeNull();
+  expect(notRecording('2026-12-25T11:00:00Z', undefined, now)).toBeNull();
+  expect(notRecording(null, undefined, now)).toBeNull();
+  expect(notRecording('2026-12-25T11:59:00Z', false, now)).toMatch(/isn't recording/);
+  expect(notRecording('2026-12-25T09:59:00Z', true, now)).toMatch(/silent for hours/);
 });
