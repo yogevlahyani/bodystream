@@ -331,8 +331,13 @@ class CaptureService : Service(), Sink {
     }
 }
 
-class BootReceiver : BroadcastReceiver() {
+/** Goes on recording after the watch restarts and after an update of the app. Both stop it. */
+class RestartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && Settings(context).recording) CaptureService.start(context)
+        if (intent.action in RESTARTS && Settings(context).recording) CaptureService.start(context)
+    }
+
+    private companion object {
+        val RESTARTS = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
     }
 }

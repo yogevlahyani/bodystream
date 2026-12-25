@@ -115,7 +115,7 @@ Obtainium runs on the phone and can't install or update the watch app. The next 
 4. Install: `cd apps/watch && ./gradlew :app:installSamsungDebug -Pbodystream.server=https://YOUR-SERVER`
 5. On the watch, open **Bodystream**, press **Pair with phone** and type the code into the phone app. Then press **Record** and allow the sensors, choosing "all the time" when it asks.
 
-To update the watch app, `git pull` and do step 4 again.
+To update the watch app, `git pull` and do step 4 again. Then open **Bodystream** on the watch and check that it says **Recording**. If it closes at once, restart the watch: Android can get stuck on closing the old version. The pairing and what still waits to be sent stay.
 
 ![The watch app: pairing code, recording, an ECG and the settings](docs/watch.png)
 

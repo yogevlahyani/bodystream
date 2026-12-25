@@ -126,6 +126,14 @@ test('shows every sample while the connection is open, and how far behind it is'
   expect(screen.getByText('25.0 a second')).toBeTruthy();
 });
 
+test('says plainly that the watch stopped recording', async () => {
+  mocked.getLive.mockResolvedValue([
+    { id: 'watch-1', ageSeconds: 3_000, recording: false, problem: null, values: {} },
+  ]);
+  await render(<Home email="me@example.com" />);
+  expect(await screen.findByText(/isn't recording/)).toBeTruthy();
+});
+
 test('adds a label, and gives one from the watch its name', async () => {
   const startsAt = new Date(2026, 11, 25, 7, 5, 9, 250).toISOString();
   const endsAt = new Date(2026, 11, 25, 7, 25).toISOString();
