@@ -43,8 +43,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0",4000),Fake).serve_forever,daemon=True).start()
 import urllib.request as U
 U.urlopen(U.Request("http://localhost:3000/v1/body",data=json.dumps({"gender":"other","height":171,"weight":60,"bodyFat":None,"age":41,"wrist":"left"}).encode(),method="PUT",headers={"Content-Type":"application/json","Authorization":"Bearer "+s}))
-sh("am","start","-n",P+"/.MainActivity"); find("Sign in",120)
-typ("Server address","http://10.0.2.2:3000"); typ("Email","live@example.com"); hide(); typ("Password.*","correcthorsebattery"); hide(); shot("before"); tap("Sign in")
+adb("reverse","tcp:3000","tcp:3000"); sh("am","start","-n",P+"/.MainActivity"); find("Sign in",120)
+typ("Server address","http://localhost:3000"); typ("Email","live@example.com"); hide(); typ("Password.*","correcthorsebattery"); hide(); shot("before"); tap("Sign in")
 time.sleep(6)
 def press(label,x,y):
     at=look(label); print("press",label,at); x,y=at or (x,y); sh("input","tap",str(x),str(y)); time.sleep(1.2)
