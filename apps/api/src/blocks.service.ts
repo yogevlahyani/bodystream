@@ -8,11 +8,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { BlockFormatError, inspectBlock, type StreamStats } from '@bodystream/blocks';
-import { and, eq, gt, gte, lt, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, lt, type SQL, sql } from 'drizzle-orm';
 import { sha256, userPrefix } from './auth.js';
 import { DB, type Db } from './db.js';
 import { type Minutes, summarize } from './minutes.js';
-import { block } from './schema.js';
+import { block, device } from './schema.js';
 import { STORAGE, type Storage } from './storage.js';
 
 const unzip = promisify(gunzip);
@@ -147,6 +147,27 @@ export class BlocksService {
       .where(and(eq(block.id, id), eq(block.userId, userId)));
     if (!found) throw new NotFoundException();
     return this.storage.get(keyOf(userId, found));
+  }
+
+  /** Deletes what devices of one kind recorded. What arrives meanwhile stays. */
+  async remove(userId: string, kind: 'watch' | 'phone') {
+    for (;;) {
+      const found = await this.db
+        .select({ id: block.id, deviceId: block.deviceId, boot: block.boot, seq: block.seq })
+        .from(block)
+        .innerJoin(device, eq(device.id, block.deviceId))
+        .where(and(eq(block.userId, userId), eq(device.kind, kind)))
+        .limit(PAGE_SIZE);
+      if (found.length === 0) return;
+      // The files first: if that fails, the rows still say what there is to delete.
+      await this.storage.delete(found.map((name) => keyOf(userId, name)));
+      await this.db.delete(block).where(
+        inArray(
+          block.id,
+          found.map(({ id }) => id),
+        ),
+      );
+    }
   }
 
   /**

@@ -8,6 +8,8 @@ on:
     paths: &paths
       - apps/phone/**
       - '!apps/phone/test/**'
+      # The phone app records with the same code as the watch.
+      - apps/watch/core/src/main/**
       - pnpm-lock.yaml
       - scripts/make-signing-key.sh
       - .github/workflows/release-phone.yml

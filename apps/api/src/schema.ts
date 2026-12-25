@@ -292,6 +292,8 @@ export interface Live {
   values: Record<string, number[]>;
 }
 
+export const DEVICE_KINDS = ['watch', 'phone'] as const;
+
 export const device = pgTable(
   'device',
   {
@@ -302,6 +304,8 @@ export const device = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    /** A phone only adds its own motion. It isn't something to pair, watch or worry about. */
+    kind: text('kind', { enum: DEVICE_KINDS }).notNull().default('watch'),
     /** SHA-256 of the device's upload token. The token itself is shown once and never stored. */
     tokenHash: bytea('token_hash').notNull().unique(),
     createdAt: time('created_at').notNull().defaultNow(),

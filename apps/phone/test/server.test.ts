@@ -1,5 +1,12 @@
 /** The app's own login and pairing code against a running server. Needs BODYSTREAM_URL. */
-import { getDays, getDevices, pairWatch, removeDevice } from '../src/api';
+import {
+  addThisPhone,
+  deleteMotion,
+  getDays,
+  getDevices,
+  pairWatch,
+  removeDevice,
+} from '../src/api';
 import { auth, getServer, setServer } from '../src/auth';
 
 // What it returns in an installed app. In Jest there is no app to read the scheme from.
@@ -45,6 +52,10 @@ describeWithServer('with a server', () => {
     const device = await post('/v1/devices', { name: 'Test watch' }, session.access_token);
 
     expect(await getDevices()).toMatchObject([{ id: device.id, name: 'Test watch' }]);
+    await addThisPhone('Phone');
+    await deleteMotion();
+    // The phone itself isn't a watch.
+    expect(await getDevices()).toHaveLength(1);
     await removeDevice(device.id);
     expect((await getDevices())[0]?.revokedAt).not.toBeNull();
 

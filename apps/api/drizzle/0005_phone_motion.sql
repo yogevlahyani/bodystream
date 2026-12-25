@@ -1,0 +1,1 @@
+ALTER TABLE "device" ADD COLUMN "kind" text DEFAULT 'watch' NOT NULL;

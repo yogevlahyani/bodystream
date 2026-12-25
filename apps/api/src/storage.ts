@@ -12,6 +12,8 @@ export const STORAGE = Symbol('STORAGE');
 export interface Storage {
   put(key: string, body: Buffer): Promise<void>;
   get(key: string): Promise<Buffer>;
+  /** At most 1,000 at a time. */
+  delete(keys: string[]): Promise<void>;
   deletePrefix(prefix: string): Promise<void>;
 }
 
@@ -46,13 +48,18 @@ export class S3Storage implements Storage {
       const page = await this.client.send(
         new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix }),
       );
-      const Objects = (page.Contents ?? []).map(({ Key }) => ({ Key }));
-      if (Objects.length === 0) return;
-      const result = await this.client.send(
-        new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects, Quiet: true } }),
-      );
-      if (result.Errors?.length) throw new Error(`Could not delete ${result.Errors.length} files`);
+      const keys = (page.Contents ?? []).map(({ Key }) => Key!);
+      if (keys.length === 0) return;
+      await this.delete(keys);
     }
+  }
+
+  async delete(keys: string[]) {
+    const Objects = keys.map((Key) => ({ Key }));
+    const result = await this.client.send(
+      new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects, Quiet: true } }),
+    );
+    if (result.Errors?.length) throw new Error(`Could not delete ${result.Errors.length} files`);
   }
 }
 
@@ -67,6 +74,10 @@ export class MemoryStorage implements Storage {
     const body = this.files.get(key);
     if (!body) throw new Error(`No file ${key}`);
     return body;
+  }
+
+  async delete(keys: string[]) {
+    for (const key of keys) this.files.delete(key);
   }
 
   async deletePrefix(prefix: string) {
