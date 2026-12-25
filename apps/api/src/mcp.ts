@@ -379,7 +379,14 @@ export class Mcp {
     return {
       activity: found.slice(0, MAX_ROWS).map((a) =>
         a.kind === 'note'
-          ? { kind: a.kind, text: a.name, at: at(a.startsAt) }
+          ? {
+              kind: a.kind,
+              text: a.name,
+              // A note is about a moment or about a time.
+              ...(a.endsAt && a.endsAt > a.startsAt
+                ? { from: at(a.startsAt), to: at(a.endsAt) }
+                : { at: at(a.startsAt) }),
+            }
           : {
               kind: a.kind,
               ...(a.kind === 'place' && { name: a.name }),

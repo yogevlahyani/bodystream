@@ -60,7 +60,7 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 ## The phone app
 
 - **Now:** your body in 3D, and a card for each metric. A green dot means that the value is from this moment. Without one it's the last value of today, with its time. The watch sends every sample only while this page is open.
-- **History:** a chart for each metric, for a day or a week. Touch a chart to read one place. Where there is no data, the chart stays empty. A day also has its labels, notes, phone use and what the server stored.
+- **History:** a chart for each metric, for a day or a week. Touch a chart to read one place. Drag across it to mark a time, and give it a label or a note; **Look closer** shows the marked time in more detail, where your finger is more exact. Where there is no data, the chart stays empty. A day also has its phone use and what the server stored.
 - **Settings:** your watches, SparkyFitness, what this phone adds, and your account.
 
 ## Your body in 3D
@@ -141,7 +141,7 @@ All of this is off until you turn it on under **Settings** in the app (Android o
 | --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | Phone use | The name of the app in front and when the screen was on, from when to when. Never what is in the app      | **Usage access**, in Android's settings |
 | Places    | The names you give to places, and when you were there. The locations stay on the phone and are never sent | **Location, all the time**              |
-| Notes     | What you write, with the time                                                                             | None                                    |
+| Notes     | What you write, and the time it is about                                                                  | None                                    |
 
 - **Restricted setting:** if Android won't let you turn on usage access, open the app's info, press the three dots and choose **Allow restricted settings**.
 - **Battery:** nothing runs all the time. Android itself keeps the record of phone use and watches the places. The app reads and sends it every few hours, and when you open it. It then also checks once where the phone is, because Android can miss that you left a place.
@@ -245,7 +245,7 @@ while blocks := requests.get(f"{URL}/v1/blocks", headers=me, params={"after": af
 
 ### Labels, for training a model
 
-Press **Label** on the watch when something starts, pick a name, and press again when it ends. On the phone you can name, fix, add and delete labels. A label that nobody ended gets no end, and you can add it on the phone. Labels use the same clock as the samples, so this gives each one with everything the sensors recorded meanwhile:
+Press **Label** on the watch when something starts, pick a name, and press again when it ends. On the phone you can name, fix and delete labels, and make new ones by dragging across a chart under **History**. A label that nobody ended gets no end, and you can add it on the phone. Labels use the same clock as the samples, so this gives each one with everything the sensors recorded meanwhile:
 
 ```python
 from datetime import datetime

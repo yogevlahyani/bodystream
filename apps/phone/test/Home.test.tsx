@@ -120,12 +120,12 @@ test('charts a day, and a week, and goes back', async () => {
   const user = await openTab('History');
   const chart = await screen.findByLabelText('Heart rate: 75 bpm, 52 to 141 bpm');
   await fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 100 } } });
-  await fireEvent(chart, 'responderGrant', { nativeEvent: { locationX: 70 } });
+  await fireEvent(chart, 'touchStart', { nativeEvent: { locationX: 70 } });
   expect(screen.getByText('00:45 – 01:00')).toBeTruthy();
   expect(screen.getByLabelText('Heart rate: 90 bpm, 70 to 141 bpm')).toBeTruthy();
-  await fireEvent(chart, 'responderMove', { nativeEvent: { locationX: 30 } });
+  await fireEvent(chart, 'touchStart', { nativeEvent: { locationX: 30 } });
   expect(screen.getByLabelText('Heart rate: Nothing')).toBeTruthy();
-  await fireEvent(chart, 'responderRelease', {});
+  await fireEvent(chart, 'touchEnd', {});
   expect(screen.getByText(/^Nothing recorded: movement, skin temperature/)).toBeTruthy();
 
   expect(screen.getByRole('button', { name: 'The day after' })).toBeDisabled();
@@ -139,7 +139,7 @@ test('charts a day, and a week, and goes back', async () => {
   expect(screen.getByText('Last 7 days')).toBeTruthy();
   const week = mocked.getAverages.mock.lastCall!;
   expect((week[1].getTime() - week[0].getTime()) / 86_400_000).toBe(7);
-  expect(week[2]).toBe(120);
+  expect(week[2]).toBe(105);
 });
 
 test('asks for live values only while the main page is shown', async () => {
@@ -218,29 +218,91 @@ test('says plainly that the watch stopped recording', async () => {
   expect(await screen.findByText(/isn't recording/)).toBeTruthy();
 });
 
-test('adds a label, and gives one from the watch its name', async () => {
-  const startsAt = new Date(Date.parse(at(7, 5)) + 9_250).toISOString();
-  const endsAt = at(7, 25);
-  const unnamed = { id: 'label-1', name: null, startsAt, endsAt };
-  mocked.getLabels.mockResolvedValue([unnamed]);
-  const user = await openTab('History');
+/** Yesterday, so that all of it is over. */
+const before = (hours: number, minutes = 0) => Date.parse(at(hours, minutes)) - 86_400_000;
+const iso = (time: number) => new Date(time).toISOString();
 
+/** Drags across the heart rate's chart, where 288 points are a day: five minutes each. */
+async function drag(from: number, to: number) {
+  const chart = screen.getByLabelText(/^Heart rate: .* bpm/);
+  await fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 288 } } });
+  const finger = (x: number) => ({ nativeEvent: { locationX: x, pageX: 100 + x, pageY: 300 } });
+  await fireEvent(chart, 'touchStart', finger(from));
+  expect(chart.props['onMoveShouldSetResponder'](finger(from + 2))).toBe(false);
+  expect(chart.props['onMoveShouldSetResponder'](finger(to))).toBe(true);
+  await fireEvent(chart, 'responderGrant', finger(from + 7));
+  for (const x of [(from + to) / 2, to]) await fireEvent(chart, 'responderMove', finger(x));
+  expect(screen.queryByRole('button', { name: 'Look closer' })).toBeNull();
+  await fireEvent(chart, 'responderRelease', finger(to));
+}
+
+async function openYesterday() {
+  const user = await openTab('History');
+  await user.press(screen.getByRole('button', { name: 'The day before' }));
+  await screen.findByLabelText(/^Heart rate: .* bpm/);
+  return user;
+}
+
+test('a finger marks a time on a chart, and it becomes a label', async () => {
+  const user = await openYesterday();
+  expect(screen.queryByRole('button', { name: 'Add a label' })).toBeNull();
+  await drag(120, 135);
+  expect(screen.getByText('10:00 – 11:15')).toBeTruthy();
+  await user.press(screen.getByRole('button', { name: 'Add a label' }));
+  await user.type(screen.getByLabelText('What was it?'), 'Swim');
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(mocked.saveLabel).toHaveBeenCalledWith({
+    id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    name: 'Swim',
+    startsAt: iso(before(10)),
+    endsAt: iso(before(11, 15)),
+  });
+  expect(screen.queryByText('10:00 – 11:15')).toBeNull();
+});
+
+test('looks closer at a marked time, where a finger is more exact', async () => {
+  const user = await openYesterday();
+  await drag(120, 136);
+  await user.press(screen.getByRole('button', { name: 'Look closer' }));
+  // The 80 minutes and a quarter on each side.
+  const [from, to, every] = mocked.getAverages.mock.lastCall!;
+  expect([+from, +to, every]).toEqual([before(9, 40), before(11, 40), 2]);
+  expect(screen.getByText('10:00 – 11:20')).toBeTruthy();
+  await user.press(screen.getByRole('button', { name: 'Close' }));
+  await user.press(screen.getByRole('button', { name: 'Whole day' }));
+  expect(screen.getByText('Yesterday')).toBeTruthy();
+});
+
+test('names a label from the watch without touching its time, and moves a note', async () => {
+  const startsAt = iso(before(7, 5) + 9_250);
+  const unnamed = { id: 'label-1', name: null, startsAt, endsAt: iso(before(7, 25)) };
+  const note = { kind: 'note' as const, name: 'Coffee' };
+  mocked.getLabels.mockResolvedValue([unnamed]);
+  mocked.getActivity.mockResolvedValue([
+    { ...note, startsAt: iso(before(20)), endsAt: iso(before(20)) },
+  ]);
+  const user = await openYesterday();
   await user.press(await screen.findByRole('button', { name: /^No name yet/ }));
   await user.type(screen.getByLabelText('What was it?'), 'Walk');
   await user.press(screen.getByRole('button', { name: 'Save' }));
   expect(mocked.saveLabel).toHaveBeenCalledWith({ ...unnamed, name: 'Walk' });
 
-  await user.press(await screen.findByRole('button', { name: 'Add a label' }));
-  await user.type(screen.getByLabelText('What was it?'), 'Nap');
-  await user.type(screen.getByLabelText('Start'), '23:50');
-  await user.type(screen.getByLabelText('End'), '0:20');
-  await user.press(screen.getByRole('button', { name: 'Save' }));
-  expect(mocked.saveLabel).toHaveBeenLastCalledWith({
-    id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    name: 'Nap',
-    startsAt: at(23, 50),
-    endsAt: new Date(Date.parse(at(0, 20)) + 86_400_000).toISOString(),
+  await user.press(await screen.findByRole('button', { name: /^Coffee/ }));
+  // Takes the end that is there, at 240 of 288.
+  await fireEvent(screen.getByLabelText(/^Heart rate/), 'layout', {
+    nativeEvent: { layout: { width: 288 } },
   });
+  const chart = screen.getByLabelText(/^Heart rate/);
+  const finger = (x: number) => ({ nativeEvent: { locationX: x, pageX: x, pageY: 0 } });
+  await fireEvent(chart, 'touchStart', finger(241));
+  await fireEvent(chart, 'responderGrant', finger(241));
+  await fireEvent(chart, 'responderMove', finger(228));
+  await fireEvent(chart, 'responderRelease', finger(228));
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(mocked.sendActivity).toHaveBeenCalledWith([
+    { ...note, startsAt: iso(before(19)), endsAt: iso(before(20)) },
+  ]);
+  expect(mocked.deleteActivity).toHaveBeenCalledWith('note', iso(before(20)));
 });
 
 test('phone use is off until it is turned on, and then Android has to allow it', async () => {
@@ -254,7 +316,7 @@ test('phone use is off until it is turned on, and then Android has to allow it',
   expect(phoneUse!.openSettings).toHaveBeenCalled();
 });
 
-test('shows phone use and places of a day, and saves a note', async () => {
+test('shows phone use and places of a day', async () => {
   mocked.getDays.mockResolvedValue([]);
   mocked.getActivity.mockResolvedValue([
     { kind: 'app', name: 'Maps', startsAt: at(0), endsAt: at(0, 20) },
@@ -265,12 +327,6 @@ test('shows phone use and places of a day, and saves a note', async () => {
   await user.press(await screen.findByRole('button', { name: 'Phone use: 30 min' }));
   expect(screen.getByText('Maps')).toBeTruthy();
   expect(screen.getByLabelText('Gym: 00:05 – 00:50')).toBeTruthy();
-
-  await user.type(screen.getByLabelText('Write what just happened'), 'Slept badly');
-  await user.press(screen.getByRole('button', { name: 'Save note' }));
-  expect(mocked.sendActivity).toHaveBeenCalledWith([
-    expect.objectContaining({ kind: 'note', name: 'Slept badly' }),
-  ]);
 });
 
 test('says so when only the movement sensors came through', async () => {

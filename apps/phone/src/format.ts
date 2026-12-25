@@ -83,16 +83,6 @@ export function clock(at: number | string, seconds = false) {
   return seconds ? `${minutes}:${two(date.getSeconds())}` : minutes;
 }
 
-/** The moment on that day when the clock shows this, or null if it isn't a time. */
-export function parseClock(day: string, typed: string) {
-  const found = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(typed.trim());
-  if (!found) return null;
-  const [hours, minutes, seconds] = [found[1], found[2], found[3] ?? 0].map(Number);
-  if (hours! > 23 || minutes! > 59 || seconds! > 59) return null;
-  const [year, month, date] = day.split('-').map(Number);
-  return new Date(year!, month! - 1, date, hours, minutes, seconds);
-}
-
 /** The watch gives up on a label after this long too. */
 const LONGEST = 12 * 3_600_000;
 
