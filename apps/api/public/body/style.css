@@ -168,6 +168,7 @@ dd {
   font-variant-numeric: tabular-nums;
 }
 #trained,
+#guessed,
 #drawn {
   margin: 10px 0 0;
   font-size: 13px;
@@ -299,6 +300,7 @@ input[type='number'] {
   }
 }
 @media (max-height: 700px) {
+  #guessed,
   #drawn {
     font-size: 12px;
   }
@@ -346,6 +348,7 @@ input[type='number'] {
   display: none;
 }
 .small #trained,
+.small #guessed,
 .small #drawn {
   margin-top: 4px;
   font-size: 12px;

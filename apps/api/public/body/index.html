@@ -36,6 +36,13 @@
       <canvas id="wave" hidden aria-hidden="true"></canvas>
       <dl id="values"></dl>
       <p id="trained" hidden></p>
+      <p id="guessed" hidden>
+        <span class="long"
+          >The pose is guessed from your wrist. Walking comes out well, sitting often not, and lying
+          rarely.</span
+        >
+        <span class="short">The pose is guessed from your wrist, best while you walk.</span>
+      </p>
       <p id="drawn">
         <span class="long"></span>
         <span class="short"></span>
@@ -106,6 +113,15 @@
           <label><input type="radio" name="wrist" value="left" required /> Left wrist</label>
           <label><input type="radio" name="wrist" value="right" /> Right wrist</label>
         </fieldset>
+        <fieldset>
+          <legend>Its side with the buttons points to</legend>
+          <label><input type="radio" name="crown" value="hand" required /> Your hand</label>
+          <label><input type="radio" name="crown" value="elbow" /> Your elbow</label>
+        </fieldset>
+        <p class="hint">
+          Let that arm hang. If the page then says that the forearm points up, choose the other
+          side.
+        </p>
         <p id="problem" role="alert"></p>
         <div class="actions">
           <button type="button" id="cancel" class="quiet">Cancel</button>
@@ -121,7 +137,10 @@
           >,
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer"
             >CC BY 4.0</a
-          >, simplified and fitted.
+          >, simplified and fitted. The model that guesses the pose learned from
+          <a href="https://mocap.cs.cmu.edu" target="_blank" rel="noreferrer"
+            >Carnegie Mellon's motion recordings</a
+          >.
         </p>
       </form>
     </dialog>

@@ -11,6 +11,7 @@ import {
   NotFoundException,
   Param,
   Put,
+  Redirect,
   Req,
   Res,
   UseGuards,
@@ -31,6 +32,8 @@ const shape = z.object({
   bodyFat: z.number().min(3).max(60).nullable(),
   age: z.int().min(18).max(110),
   wrist: z.enum(['left', 'right']),
+  // A page that opened before there was this question doesn't send it.
+  crown: z.enum(['hand', 'elbow']).optional(),
 });
 
 @Controller('v1/body')
@@ -48,6 +51,7 @@ export class BodyController {
         bodyFat: body.bodyFat,
         age: body.age,
         wrist: body.wrist,
+        crown: body.crown,
       })
       .from(body)
       .where(eq(body.userId, userId));
@@ -59,7 +63,7 @@ export class BodyController {
   async save(@Who() { userId }: Caller, @Body(new ZodPipe(shape)) next: z.infer<typeof shape>) {
     await this.db
       .insert(body)
-      .values({ userId, ...next })
+      .values({ userId, crown: next.wrist === 'left' ? 'hand' : 'elbow', ...next })
       .onConflictDoUpdate({ target: body.userId, set: { ...next, updatedAt: new Date() } });
   }
 }
@@ -76,15 +80,13 @@ const FILES: Record<string, [file: URL, type: string]> = {
   'female.bin': [ours('public/body/female.bin'), DATA],
   'male.bin': [ours('public/body/male.bin'), DATA],
   'organs.bin': [ours('public/body/organs.bin'), DATA],
-  'moving.html': [ours('public/body/moving.html'), 'text/html; charset=utf-8'],
-  'moving.css': [ours('public/body/moving.css'), 'text/css; charset=utf-8'],
   'pose.bin': [ours('public/body/pose.bin'), DATA],
   'skin.bin': [ours('public/body/skin.bin'), DATA],
   'sample.json': [ours('public/body/sample.json'), 'application/json'],
   ...Object.fromEntries(
     [
-      ...['page', 'scene', 'shape', 'muscles', 'signals', 'source', 'touch', 'demo'],
-      ...['moving', 'pose', 'figure'],
+      ...['page', 'scene', 'bones', 'shape', 'pose', 'muscles'],
+      ...['signals', 'source', 'touch', 'demo'],
     ].map((name) => [`${name}.js`, [ours(`dist/browser/${name}.js`), JS]]),
   ),
   'live.js': [theirs('@bodystream/live'), JS],
@@ -104,9 +106,9 @@ const version = Promise.all(Object.values(FILES).map(([file]) => readFile(file))
   return hash.digest('hex').slice(0, 16);
 });
 
-/** A page's own files, by their version, and where the browser finds what they import by name. */
-async function makePage(name: 'index.html' | 'moving.html') {
-  const at = `/body/${await version}/`;
+/** The page's own files, by their version, and where the browser finds what they import by name. */
+const page = version.then(async (version) => {
+  const at = `/body/${version}/`;
   const imports = JSON.stringify({
     imports: {
       three: `${at}three.module.js`,
@@ -115,7 +117,7 @@ async function makePage(name: 'index.html' | 'moving.html') {
       '@bodystream/breathing': `${at}breathing.js`,
     },
   });
-  const html = (await readFile(FILES[name]![0], 'utf8'))
+  const html = (await readFile(FILES['index.html']![0], 'utf8'))
     .replace('<head>', `<head>\n    <base href="${at}" />`)
     .replace('<script', `<script type="importmap">${imports}</script>\n    <script`);
   const security = helmet.contentSecurityPolicy({
@@ -124,13 +126,11 @@ async function makePage(name: 'index.html' | 'moving.html') {
     },
   });
   return { html: await pack(Buffer.from(html)), security };
-}
+});
+// Whoever asks for the page gets the error.
+page.catch(() => undefined);
 
 const pack = (file: Buffer) => promisify(gzip)(file, { level: 9 });
-
-const PAGES = { body: makePage('index.html'), moving: makePage('moving.html') };
-// Whoever asks for a page gets the error.
-for (const page of Object.values(PAGES)) page.catch(() => undefined);
 
 /** Packed once, and then kept. All of them together take about 5 MB. */
 const ready = new Map<string, Promise<Buffer>>();
@@ -138,21 +138,16 @@ const ready = new Map<string, Promise<Buffer>>();
 /** The page with the 3D body. In a browser it asks /v1 as the person who is signed in there. */
 @Controller('body')
 export class BodyPageController {
-  @Get()
-  page(@Req() request: Request, @Res() response: Response) {
-    return this.open('body', request, response);
-  }
-
-  /** A test: a body that moves as a model guesses from the watch. */
+  /** Where a test of the moving body was. */
   @Get('moving')
-  moving(@Req() request: Request, @Res() response: Response) {
-    return this.open('moving', request, response);
-  }
+  @Redirect('/body/')
+  moving() {}
 
-  private async open(name: keyof typeof PAGES, request: Request, response: Response) {
+  @Get()
+  async page(@Req() request: Request, @Res() response: Response) {
     const [path, query] = request.originalUrl.split('?');
-    if (!path!.endsWith('/')) return response.redirect(301, `${path}/${query ? `?${query}` : ''}`);
-    const { html, security } = await PAGES[name];
+    if (!path!.endsWith('/')) return response.redirect(301, `/body/${query ? `?${query}` : ''}`);
+    const { html, security } = await page;
     security(request, response, () => {
       // The browser keeps it, and asks each time whether it has changed.
       this.send(html, FILES['index.html']![1], 'no-cache', response);

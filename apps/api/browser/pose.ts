@@ -134,6 +134,10 @@ export interface Worn {
   crown: 'hand' | 'elbow';
 }
 
+/** The buttons of most watches point to the hand on the left wrist, and to the elbow on the right. */
+export const usualCrown = (wrist: Worn['wrist']): Worn['crown'] =>
+  wrist === 'left' ? 'hand' : 'elbow';
+
 /**
  * The model only knows a watch on the left wrist with its crown towards the hand. This turns, and for
  * the right wrist mirrors, the axes of any other. A mirror turns acceleration and rotation differently.

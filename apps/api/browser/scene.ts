@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { type Bones, type Grip } from './bones.js';
 import { glow as muscleGlow, type Sets } from './muscles.js';
+import type { Turn } from './pose.js';
 import type { Body, Model, Point } from './shape.js';
 import type { Signals } from './signals.js';
 
@@ -35,18 +37,18 @@ export function readOrgans(file: ArrayBuffer): Organs {
   return { parts, points: head.points };
 }
 
-/** Turns the forearm that wears the watch. Skin, vessels and watch share it. */
-const BEND = /* glsl */ `
-  uniform vec3 uElbow;
-  uniform mat3 uTurn;
-  uniform float uSide;
-  attribute float forearm;
-  vec3 bend(vec3 p) { return mix(p, uTurn * (p - uElbow) + uElbow, max(0., forearm * uSide)); }
-  vec3 bendNormal(vec3 n) { return mix(n, uTurn * n, max(0., forearm * uSide)); }
+/** The bones carry the skin and the vessels. Each point hangs on up to four of them. */
+const CARRY = /* glsl */ `
+  uniform mat4 uBones[BONES];
+  attribute vec4 bones, shares;
+  mat4 carry() {
+    return uBones[int(bones.x)] * shares.x + uBones[int(bones.y)] * shares.y
+      + uBones[int(bones.z)] * shares.z + uBones[int(bones.w)] * shares.w;
+  }
 `;
 
 const SKIN_VERTEX = /* glsl */ `
-  ${BEND}
+  ${CARRY}
   uniform vec3 uWrist;
   attribute float arm, muscle;
   varying vec3 vNormal, vEye, vAt;
@@ -56,8 +58,9 @@ const SKIN_VERTEX = /* glsl */ `
     vMuscle = muscle;
     vArm = arm;
     vNear = distance(position, uWrist);
-    vec4 at = modelViewMatrix * vec4(bend(position), 1.);
-    vNormal = normalMatrix * bendNormal(normal);
+    mat4 by = carry();
+    vec4 at = modelViewMatrix * by * vec4(position, 1.);
+    vNormal = normalMatrix * mat3(by) * normal;
     vEye = -at.xyz;
     gl_Position = projectionMatrix * at;
   }
@@ -92,7 +95,7 @@ const SKIN_FRAGMENT = /* glsl */ `
 `;
 
 const VESSEL_VERTEX = /* glsl */ `
-  ${BEND}
+  ${CARRY}
   uniform float uBeats[${BEATS}];
   attribute float along;
   varying vec3 vNormal, vEye;
@@ -104,8 +107,9 @@ const VESSEL_VERTEX = /* glsl */ `
       vPulse += exp(-x * x / (x > 0. ? .0009 : .012));
     }
     vPulse = min(1., vPulse);
-    vec4 at = modelViewMatrix * vec4(bend(position + normal * vPulse * .0016), 1.);
-    vNormal = normalMatrix * bendNormal(normal);
+    mat4 by = carry();
+    vec4 at = modelViewMatrix * by * vec4(position + normal * vPulse * .0016, 1.);
+    vNormal = normalMatrix * mat3(by) * normal;
     vEye = -at.xyz;
     gl_Position = projectionMatrix * at;
   }
@@ -135,26 +139,44 @@ interface Tube {
   radius: [number, number];
   /** Metres from the heart to its start. */
   from: number;
-  /** For arms: the point from which it belongs to the forearm, and the side. */
-  arm?: { elbow: number; side: number };
+  /** Where it leaves the trunk, and the joint where the limb starts. */
+  limb?: [from: Point, to: Point];
 }
 
-function tubes(list: Tube[]) {
+/** 0 in the trunk, and 1 from the joint on. */
+const outOnLimb = ([from, to]: [Point, Point]) => {
+  const start = new THREE.Vector3(...from);
+  const way = new THREE.Vector3(...to).sub(start);
+  return (at: THREE.Vector3) =>
+    THREE.MathUtils.smoothstep(at.clone().sub(start).dot(way) / way.lengthSq(), 0, 1);
+};
+
+const pointsOf = (geometry: THREE.BufferGeometry) => {
+  const places = geometry.getAttribute('position');
+  return Array.from({ length: places.count }, (_, i) =>
+    new THREE.Vector3().fromBufferAttribute(places, i),
+  );
+};
+
+function setGrip(geometry: THREE.BufferGeometry, { bones, shares }: Grip) {
+  geometry.setAttribute('bones', new THREE.BufferAttribute(bones, 4));
+  geometry.setAttribute('shares', new THREE.BufferAttribute(shares, 4));
+}
+
+function tubes(list: Tube[], bones: Bones) {
   const AROUND = 7;
-  const [position, normal, along, forearm, index] = [[], [], [], [], []] as number[][];
-  for (const { points, radius, from, arm } of list) {
+  const [position, normal, along, held, shares, index] = [[], [], [], [], [], []] as number[][];
+  for (const { points, radius, from, limb } of list) {
     const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
     const length = curve.getLength();
     const steps = Math.max(8, Math.round(length / 0.012));
     const frames = curve.computeFrenetFrames(steps);
     const first = position!.length / 3;
-    // Where along the curve the elbow is, measured the way getPointAt measures.
-    const lengths = curve.getLengths((points.length - 1) * 20);
-    const elbow = arm ? lengths[arm.elbow * 20]! / length : 2;
+    const middle = Array.from({ length: steps + 1 }, (_, i) => curve.getPointAt(i / steps));
+    const grip = bones.hold(middle, limb && outOnLimb(limb));
     for (let i = 0; i <= steps; i++) {
-      const at = curve.getPointAt(i / steps);
+      const at = middle[i]!;
       const thick = radius[0] + (radius[1] - radius[0]) * (i / steps);
-      const fore = arm ? THREE.MathUtils.smoothstep((i / steps - elbow) * length, -0.03, 0.03) : 0;
       for (let k = 0; k < AROUND; k++) {
         const angle = (k / AROUND) * Math.PI * 2;
         const out = frames.normals[i]!.clone()
@@ -163,7 +185,8 @@ function tubes(list: Tube[]) {
         position!.push(at.x + out.x * thick, at.y + out.y * thick, at.z + out.z * thick);
         normal!.push(out.x, out.y, out.z);
         along!.push(from + (i / steps) * length);
-        forearm!.push(fore * (arm?.side ?? 0));
+        held!.push(...grip.bones.subarray(i * 4, i * 4 + 4));
+        shares!.push(...grip.shares.subarray(i * 4, i * 4 + 4));
         if (i < steps) {
           const [a, b] = [first + i * AROUND + k, first + i * AROUND + ((k + 1) % AROUND)];
           index!.push(a, b, a + AROUND, b, b + AROUND, a + AROUND);
@@ -175,7 +198,7 @@ function tubes(list: Tube[]) {
   made.setAttribute('position', new THREE.Float32BufferAttribute(position!, 3));
   made.setAttribute('normal', new THREE.Float32BufferAttribute(normal!, 3));
   made.setAttribute('along', new THREE.Float32BufferAttribute(along!, 1));
-  made.setAttribute('forearm', new THREE.Float32BufferAttribute(forearm!, 1));
+  setGrip(made, { bones: Uint8Array.from(held!), shares: Float32Array.from(shares!) });
   made.setIndex(index!);
   return made;
 }
@@ -206,19 +229,19 @@ function arteries(joints: Body['joints'], place: (name: string) => Point): Tube[
       points: arm(0.006, 0),
       radius: [0.0042, 0.0014],
       from: 0.1,
-      arm: { elbow: 4, side: x },
+      limb: [start, shoulder],
     });
     list.push({
       points: arm(-0.016, 0.012).slice(1),
       radius: [0.002, 0.001],
       from: 0.18,
-      arm: { elbow: 3, side: x },
+      limb: [start, shoulder],
     });
     list.push({
       points: arm(0.02, -0.014).slice(1),
       radius: [0.002, 0.001],
       from: 0.18,
-      arm: { elbow: 3, side: x },
+      limb: [start, shoulder],
     });
 
     const [hip, knee, ankle] = [j(`${side}-upper-leg`), j(`${side}-knee`), j(`${side}-ankle`)];
@@ -233,9 +256,11 @@ function arteries(joints: Body['joints'], place: (name: string) => Point): Tube[
       between(knee, ankle, 0.92, dx * 0.6 * x, 0, dz * 0.5),
       between(ankle, foot, 0.75, dx * 0.6 * x, 0.012, 0),
     ];
-    list.push({ points: leg(0, 0), radius: [0.0055, 0.0016], from: 0.4 });
-    list.push({ points: leg(0.026, 0.02).slice(2), radius: [0.0024, 0.001], from: 0.58 });
-    list.push({ points: leg(-0.02, -0.022).slice(2), radius: [0.0024, 0.001], from: 0.58 });
+    const limb: Tube['limb'] = [place('end'), hip];
+    const thin: Tube['radius'] = [0.0024, 0.001];
+    list.push({ points: leg(0, 0), radius: [0.0055, 0.0016], from: 0.4, limb });
+    list.push({ points: leg(0.026, 0.02).slice(2), radius: thin, from: 0.58, limb });
+    list.push({ points: leg(-0.02, -0.022).slice(2), radius: thin, from: 0.58, limb });
 
     const [neck, head, crown] = [place(`neck-${side}`), j('head'), j('head-2')];
     const cheek = [head[0] + 0.045 * size * x, head[1], head[2] - 0.01] as Point;
@@ -269,7 +294,11 @@ const LOOK: Record<string, { color: number; opacity: number }> = {
 const squeeze = (t: number, start: number, length: number) =>
   t > start && t < start + length ? Math.sin(((t - start) / length) * Math.PI) ** 2 : 0;
 
-export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: boolean) {
+/** After this many seconds without a pose, the body goes back to just standing. */
+const HOLD = 1.5;
+const NONE: Grip = { bones: new Uint8Array(4), shares: new Float32Array(4) };
+
+export function makeScene(canvas: HTMLCanvasElement, organs: Organs, bones: Bones, still: boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 20);
@@ -285,13 +314,9 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
   const sky = new THREE.HemisphereLight(0xffffff, 0xa9bcbd, 1.7);
   scene.add(sun, sky);
 
-  const shared = {
-    uElbow: { value: new THREE.Vector3() },
-    uTurn: { value: new THREE.Matrix3() },
-    uSide: { value: 1 },
-  };
+  const uBones = { value: bones.now };
   const skinLook = {
-    ...shared,
+    uBones,
     uWrist: { value: new THREE.Vector3() },
     uInside: { value: 1 },
     uWarm: { value: 0 },
@@ -305,6 +330,7 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
       vertexShader,
       fragmentShader,
       uniforms: uniforms as Record<string, THREE.IUniform>,
+      defines: { BONES: bones.now.length },
       transparent: true,
       ...more,
     });
@@ -321,17 +347,26 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
   );
   depth.renderOrder = 10;
   surface.renderOrder = 11;
+  // Where it is now, only the graphics card knows.
+  depth.frustumCulled = surface.frustumCulled = false;
   scene.add(depth, surface);
 
-  const vesselLook = shader(VESSEL_VERTEX, VESSEL_FRAGMENT, { ...shared, uBeats: beats });
+  const vesselLook = shader(VESSEL_VERTEX, VESSEL_FRAGMENT, { uBones, uBeats: beats });
   const vessels = new THREE.Mesh(new THREE.BufferGeometry(), vesselLook);
   const aorta = new THREE.Mesh(new THREE.BufferGeometry(), vesselLook);
-  scene.add(vessels);
+  vessels.frustumCulled = aorta.frustumCulled = false;
+  scene.add(vessels, aorta);
 
-  const [torso, head] = [new THREE.Group(), new THREE.Group()];
-  torso.add(aorta);
-  scene.add(torso, head);
+  const fromMan = new THREE.BufferGeometry();
   const parts = new Map<string, THREE.Mesh>();
+  /** The organs were fitted to the average man. These bring them into this body, just standing. */
+  const [trunk, skull] = [new THREE.Matrix4(), new THREE.Matrix4()];
+  const organsNow: {
+    group: THREE.Group;
+    center: THREE.Vector3;
+    fit: THREE.Matrix4;
+    grip: Grip;
+  }[] = [];
   for (const [name, { positions, index }] of organs.parts) {
     const geometry = new THREE.BufferGeometry();
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
@@ -340,14 +375,10 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
       const along = Float32Array.from({ length: positions.length / 3 }, (_, i) =>
         Math.hypot(positions[i * 3]! - rx, positions[i * 3 + 1]! - ry, positions[i * 3 + 2]! - rz),
       );
-      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geometry.setAttribute('along', new THREE.BufferAttribute(along, 1));
-      geometry.setAttribute(
-        'forearm',
-        new THREE.BufferAttribute(new Float32Array(along.length), 1),
-      );
-      geometry.computeVertexNormals();
-      aorta.geometry = geometry;
+      fromMan.setIndex(geometry.index);
+      fromMan.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      fromMan.setAttribute('along', new THREE.BufferAttribute(along, 1));
+      fromMan.computeVertexNormals();
       continue;
     }
     // Around its own middle, so that it can grow and shrink in place.
@@ -372,7 +403,11 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     mesh.position.copy(center);
     mesh.renderOrder = opacity < 1 ? 5 : 0;
     parts.set(name, mesh);
-    (name === 'brain' ? head : torso).add(mesh);
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = false;
+    group.add(mesh);
+    scene.add(group);
+    organsNow.push({ group, center, fit: name === 'brain' ? skull : trunk, grip: NONE });
   }
 
   const watch = new THREE.Group();
@@ -405,8 +440,10 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
   for (const thing of [glow, ...rings]) thing.renderOrder = 13;
   scene.add(watch);
 
+  const heart = { at: new THREE.Vector3(), grip: NONE };
   const rest = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), axis: new THREE.Vector3() };
   const turn = new THREE.Quaternion();
+  let forearm = NONE;
   let restLift = 0;
   let lift = 0;
   /** Half of the body's height. */
@@ -463,8 +500,7 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     rest.axis.crossVectors(arm, new THREE.Vector3(0, 1, 0)).normalize();
     restLift = Math.asin(arm.y);
     lift = restLift;
-    shared.uElbow.value.copy(elbow);
-    shared.uSide.value = sign;
+    forearm = bones.only(side === 'left' ? 'LeftForeArm' : 'RightForeArm');
     skinLook.uWrist.value.copy(inWrist);
   }
 
@@ -472,38 +508,43 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     body = next;
     model = nextModel;
     skin.setAttribute('position', new THREE.BufferAttribute(next.positions, 3));
-    skin.setAttribute(
-      'forearm',
-      new THREE.BufferAttribute(
-        Float32Array.from(model.forearm, (part) => part / 127),
-        1,
-      ),
-    );
+    bones.setBody(next);
+    setGrip(skin, bones.skin);
     skin.setAttribute('arm', new THREE.BufferAttribute(model.arm, 1, true));
     skin.setIndex(new THREE.BufferAttribute(model.index, 1));
     skin.computeVertexNormals();
     lightMuscles();
     skin.computeBoundingSphere();
     middle = skin.boundingSphere!.center.y;
-    // The organs were fitted to the average man. They move with the spine and the skull.
     const [thigh, knee] = [next.joints['l-upper-leg']!, next.joints['l-knee']!];
     skinLook.uSuit.value.set(
       thigh[1] + (knee[1] - thigh[1]) * 0.38,
       next.joints['l-scapula']![1] + 0.06,
     );
     const { pelvis, neck, head: chin, 'head-2': crown } = next.joints;
-    const fit = (group: THREE.Group, from: Point, to: Point, baseFrom: Point, baseTo: Point) => {
+    const fit = (matrix: THREE.Matrix4, from: Point, to: Point, baseFrom: Point, baseTo: Point) => {
       const scale = (to[1] - from[1]) / (baseTo[1] - baseFrom[1]);
-      group.scale.setScalar(scale);
-      group.position.set(0, from[1] - baseFrom[1] * scale, from[2] - baseFrom[2] * scale);
-      group.updateMatrixWorld();
+      matrix
+        .makeScale(scale, scale, scale)
+        .setPosition(0, from[1] - baseFrom[1] * scale, from[2] - baseFrom[2] * scale);
     };
-    fit(torso, pelvis!, neck!, BASE.pelvis, BASE.neck);
-    fit(head, chin!, crown!, BASE.head, BASE.crown);
+    fit(trunk, pelvis!, neck!, BASE.pelvis, BASE.neck);
+    fit(skull, chin!, crown!, BASE.head, BASE.crown);
+    for (const organ of organsNow)
+      organ.grip =
+        organ.fit === skull
+          ? bones.only('Head')
+          : bones.hold([organ.center.clone().applyMatrix4(trunk)]);
     const place = (name: string): Point =>
-      torso.localToWorld(new THREE.Vector3(...organs.points[name]!)).toArray() as Point;
+      new THREE.Vector3(...organs.points[name]!).applyMatrix4(trunk).toArray();
+    heart.at.set(...place('heart'));
+    heart.grip = bones.hold([heart.at]);
+
+    aorta.geometry.dispose();
+    aorta.geometry = fromMan.clone().applyMatrix4(trunk);
+    setGrip(aorta.geometry, bones.hold(pointsOf(aorta.geometry)));
     vessels.geometry.dispose();
-    vessels.geometry = tubes(arteries(next.joints, place));
+    vessels.geometry = tubes(arteries(next.joints, place), bones);
     placeWatch();
   }
 
@@ -538,24 +579,33 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
   });
 
   function anchor(name: 'heart' | 'wrist') {
-    if (name === 'wrist') return bent(rest.at);
-    return torso.localToWorld(new THREE.Vector3(...organs.points['heart']!));
+    const { at, grip } = name === 'heart' ? heart : { at: rest.at, grip: forearm };
+    return at.clone().applyMatrix4(bones.carry(grip));
   }
-
-  /** Where a point of the forearm is, now that the forearm is lifted. */
-  const bent = (at: THREE.Vector3) =>
-    at.clone().sub(shared.uElbow.value).applyQuaternion(turn).add(shared.uElbow.value);
 
   let covered = 0;
   let breathed = 0;
   let inside = 1;
   let shown = 1;
-  /** `rate` is in breaths a minute, or null where nobody knows. */
-  function draw(time: number, seconds: number, signals: Signals, rate: number | null) {
+  /** How far the body is from just standing to its pose, 0 to 1. */
+  let posed = 0;
+  let withoutPose = Infinity;
+  /**
+   * `rate` is in breaths a minute, or null where nobody knows. Without a `pose` the body stands, and
+   * only the forearm with the watch goes up and down.
+   */
+  function draw(
+    time: number,
+    seconds: number,
+    signals: Signals,
+    rate: number | null,
+    pose: Turn[] | null,
+  ) {
     const ease = (speed: number) => 1 - Math.exp(-seconds * speed);
     shown += (inside - shown) * (still ? 1 : ease(6));
     skinLook.uInside.value = shown;
-    for (const mesh of [vessels, torso, head]) mesh.visible = shown > 0.02;
+    for (const thing of [vessels, aorta, ...organsNow.map(({ group }) => group)])
+      thing.visible = shown > 0.02;
 
     for (let i = 0; i < BEATS; i++) beats.value[i] = signals.beats[i] ?? 99;
     const since = signals.beats[0] ?? 99;
@@ -578,9 +628,17 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     const wanted = signals.lift === null ? restLift : Math.max(-1.45, Math.min(0.95, signals.lift));
     lift += (wanted - lift) * (still ? 1 : ease(9));
     turn.setFromAxisAngle(rest.axis, lift - restLift);
-    shared.uTurn.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(turn));
-    watch.position.copy(bent(rest.at));
-    watch.quaternion.copy(turn).multiply(rest.turn);
+    if (pose) bones.setPose(pose);
+    withoutPose = pose ? 0 : withoutPose + seconds;
+    posed += ((withoutPose < HOLD ? 1 : 0) - posed) * (still ? 1 : ease(5));
+    bones.move(posed, side, turn);
+    for (const { group, fit, grip } of organsNow) {
+      bones.carry(grip, 0, group.matrix).multiply(fit);
+      group.matrixWorldNeedsUpdate = true;
+    }
+    const arm = bones.carry(forearm);
+    watch.position.copy(rest.at).applyMatrix4(arm);
+    watch.quaternion.setFromRotationMatrix(arm).multiply(rest.turn);
 
     (glow.material as THREE.MeshBasicMaterial).opacity =
       signals.wave === null ? 0 : 0.35 + 0.65 * Math.max(0, signals.wave);
@@ -602,9 +660,9 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
         .addScaledVector(away.normalize(), far + (going.distance - far) * k);
       if (controls.target.distanceTo(going.target) < 0.002) going = undefined;
     }
-    // The wrist moves, and the camera goes with it.
-    if (followed === 'wrist' && !going) {
-      const step = anchor('wrist').sub(controls.target);
+    // They move, and the camera goes with them.
+    if (followed !== 'all' && !going) {
+      const step = anchor(followed).sub(controls.target);
       controls.target.add(step);
       camera.position.add(step);
     }
@@ -640,13 +698,13 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     rows(height: number) {
       const rows: [number, number][] = [];
       const places = skin.getAttribute('position');
-      const forearm = skin.getAttribute('forearm');
       const { clientWidth, clientHeight } = canvas;
       const at = new THREE.Vector3();
+      const by = new THREE.Matrix4();
       camera.updateMatrixWorld();
-      for (let i = 0; i < places.count; i++) {
-        at.fromBufferAttribute(places, i);
-        if (forearm.getX(i) * shared.uSide.value > 0.5) at.copy(bent(at));
+      // Every third point is closer to the next one than a finger is wide.
+      for (let i = 0; i < places.count; i += 3) {
+        at.fromBufferAttribute(places, i).applyMatrix4(bones.carry(bones.skin, i, by));
         at.project(camera);
         const x = ((at.x + 1) / 2) * clientWidth;
         const y = Math.floor((((1 - at.y) / 2) * clientHeight) / height);
