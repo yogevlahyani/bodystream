@@ -23,6 +23,8 @@ body {
   background: linear-gradient(#fff, #e4edee);
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+  /* A finger that rests before it turns the body would select a word. */
+  user-select: none;
 }
 main {
   position: relative;
