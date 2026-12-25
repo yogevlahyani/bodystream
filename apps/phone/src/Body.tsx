@@ -36,6 +36,7 @@ export function Body({ live, onClose }: { live: Live[]; onClose: () => void }) {
   const heardAt = useRef(0);
   const [problem, setProblem] = useState('');
   const home = `${getServer()}/body/`;
+  const origin = originOf(home);
 
   const say = useCallback((message: object) => {
     if (ready.current) page.current?.postMessage(JSON.stringify(message));
@@ -59,7 +60,8 @@ export function Body({ live, onClose }: { live: Live[]; onClose: () => void }) {
   }, [live, say]);
 
   const listen = async ({ nativeEvent }: WebViewMessageEvent) => {
-    if (!nativeEvent.url.startsWith(home)) return;
+    // Android gives only the origin of the page here, and an old WebView its whole address.
+    if (originOf(nativeEvent.url) !== origin) return;
     const said = JSON.parse(nativeEvent.data) as FromPage;
     try {
       if (said.type === 'save') {
@@ -107,6 +109,13 @@ export function Body({ live, onClose }: { live: Live[]; onClose: () => void }) {
     </FullScreen>
   );
 }
+
+/** Written like a browser writes it. */
+const originOf = (url: string) =>
+  /^https?:\/\/[^/]+/i
+    .exec(url)?.[0]
+    .toLowerCase()
+    .replace(/^(https:.*):443$|^(http:.*):80$/, '$1$2');
 
 function asMessage({ id, ageSeconds, values }: Live): LiveMessage {
   const at = Math.round(Date.now() - ageSeconds * 1_000);
