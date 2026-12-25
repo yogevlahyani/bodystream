@@ -4,7 +4,8 @@ import { MUSCLES, type Sets } from './muscles.js';
 import { makeScene, readOrgans } from './scene.js';
 import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
 import { Reader, type Values } from './signals.js';
-import { openInApp, openSource, type Shape } from './source.js';
+import { openInApp, openSource, type Shape, tellFree } from './source.js';
+import { freeAreas, ROW } from './touch.js';
 
 const $ = <T extends Element = HTMLElement>(id: string) =>
   document.getElementById(id) as unknown as T;
@@ -65,7 +66,6 @@ async function start() {
     writeSets(next);
   };
   if (sets) light(sets);
-  if (small) shareTouch(scene);
   const models = new Map<string, Model>();
   let shape = source.shape;
 
@@ -125,6 +125,7 @@ async function start() {
   const reader = new Reader(() => shape?.wrist ?? 'left');
   let last = performance.now();
   let writtenAt = 0;
+  let toldAt = 0;
   let next = 0;
   const frame = (time: number) => {
     next = requestAnimationFrame(frame);
@@ -137,6 +138,10 @@ async function start() {
     scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals);
     last = time;
     tags(scene, values);
+    if (small && !scene.isTurning() && time - toldAt > 500) {
+      toldAt = time;
+      tellFree(freeAreas(canvas, scene.rows(ROW), document.querySelectorAll('button')));
+    }
     drawWave(wave);
     if (time - writtenAt < 250) return;
     writtenAt = time;
@@ -149,26 +154,6 @@ async function start() {
     next = requestAnimationFrame(frame);
   };
   run();
-}
-
-/**
- * On the app's main page, a finger that lands on the body turns and tilts it, and one that lands
- * beside it scrolls the page. Where it lands decides for the whole touch.
- */
-function shareTouch(scene: ReturnType<typeof makeScene>) {
-  let turns = false;
-  canvas.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (event.isPrimary) turns = scene.isAt(event.offsetX, event.offsetY);
-      if (!turns) event.stopImmediatePropagation();
-    },
-    { capture: true },
-  );
-  // Android lets the page around this one scroll, unless the touch is taken right here.
-  canvas.addEventListener('touchstart', (event) => turns && event.preventDefault(), {
-    passive: false,
-  });
 }
 
 const NOTHING = {

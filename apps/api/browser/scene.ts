@@ -269,9 +269,6 @@ const LOOK: Record<string, { color: number; opacity: number }> = {
 const squeeze = (t: number, start: number, length: number) =>
   t > start && t < start + length ? Math.sin(((t - start) / length) * Math.PI) ** 2 : 0;
 
-/** How far from the body a finger may land, in pixels, and still be on it. */
-const FINGER = 24;
-
 export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const scene = new THREE.Scene();
@@ -635,10 +632,10 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     },
     /** While a finger turns it, and until it has come to rest. */
     isTurning: () => held || performance.now() - letGoAt < 1_000,
-    /** Whether a finger at this place of the canvas, in pixels, is on the body or right beside it. */
-    isAt(x: number, y: number) {
+    /** From where to where the body is on the canvas, in pixels, in each row of this height. */
+    rows(height: number) {
+      const rows: [number, number][] = [];
       const places = skin.getAttribute('position');
-      if (!places) return false;
       const forearm = skin.getAttribute('forearm');
       const { clientWidth, clientHeight } = canvas;
       const at = new THREE.Vector3();
@@ -647,10 +644,13 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
         at.fromBufferAttribute(places, i);
         if (forearm.getX(i) * shared.uSide.value > 0.5) at.copy(bent(at));
         at.project(camera);
-        const [dx, dy] = [(at.x + 1) * clientWidth, (1 - at.y) * clientHeight];
-        if (Math.hypot(dx / 2 - x, dy / 2 - y) < FINGER) return true;
+        const x = ((at.x + 1) / 2) * clientWidth;
+        const y = Math.floor((((1 - at.y) / 2) * clientHeight) / height);
+        const row = (rows[y] ??= [x, x]);
+        row[0] = Math.min(row[0], x);
+        row[1] = Math.max(row[1], x);
       }
-      return false;
+      return rows;
     },
     /** Where a part is on the screen, in pixels, or null if it is outside. */
     where(name: 'heart' | 'wrist') {

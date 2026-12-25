@@ -304,9 +304,6 @@ input[type='number'] {
   }
 }
 /* In the app's main page. */
-.small #body {
-  touch-action: pan-y !important; /* The controls set their own. */
-}
 .small #open {
   top: auto;
   bottom: 8px;

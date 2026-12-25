@@ -74,6 +74,14 @@ test('says when a finger is on the small one, until the last finger is gone', as
   expect(onTouch).toHaveBeenLastCalledWith(false);
 });
 
+test('leaves the areas beside the body to the page around it, and the rest to the body', async () => {
+  await open();
+  expect(page().props['nestedScrollEnabled']).toBe(false);
+  await fromPage({ type: 'free', areas: [[0, 48, 80, 240]] });
+  expect(page().props['nestedScrollEnabled']).toBe(true);
+  expect(screen.getByTestId('free')).toHaveStyle({ left: 0, top: 48, width: 80, height: 240 });
+});
+
 test('takes the weight from SparkyFitness, and shows the last one if it fails', async () => {
   jest.mocked(withSparky).mockResolvedValueOnce({ ...shape, weight: 70 });
   await open();
