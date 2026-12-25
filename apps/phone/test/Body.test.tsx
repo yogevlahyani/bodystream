@@ -127,8 +127,14 @@ test('rests while nobody sees it, and then takes what changed', async () => {
   expect(said().at(-1)).toEqual({ type: 'pause', paused: true });
   await act(async () => send(message));
   expect(said()).not.toContainEqual({ type: 'live', message });
-  mocked.getShape.mockResolvedValue({ ...shape, weight: 71 });
   await rerender(body());
+  expect(said().at(-1)).toEqual({ type: 'pause', paused: false });
+  // Much later there may be a new weight.
+  mocked.getShape.mockResolvedValue({ ...shape, weight: 71 });
+  await rerender(body([], false));
+  jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_000);
+  await rerender(body());
+  jest.restoreAllMocks();
   expect(said().slice(-2)).toEqual([
     { type: 'pause', paused: false },
     { type: 'shape', shape: { ...shape, weight: 71 } },

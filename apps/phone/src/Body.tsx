@@ -11,6 +11,8 @@ import { color, FullScreen, Problem, TitleBar } from './ui';
 
 /** A watch that sends every sample does so several times a second. */
 const QUIET_MILLIS = 5_000;
+/** After this long, SparkyFitness may know something new. */
+const OLD_MILLIS = 10 * 60_000;
 
 /** Of the body on the main page. */
 export const BODY_HEIGHT = 520;
@@ -24,11 +26,16 @@ interface Props {
 /** The body, and the whole screen for it when somebody wants to look closer or change the shape. */
 export function Body({ on, ...props }: Props & { on: boolean }) {
   const [open, setOpen] = useState<'look' | 'edit'>();
-  const close = () => setOpen(undefined);
+  /** Goes up when the shape may have changed on the whole screen. */
+  const [changes, setChanges] = useState(0);
+  const close = () => {
+    setOpen(undefined);
+    setChanges((old) => old + 1);
+  };
   return (
     <>
       <View style={styles.small}>
-        <BodyPage {...props} query="?small" on={on && !open} onOpen={setOpen} />
+        <BodyPage {...props} query="?small" on={on && !open} changes={changes} onOpen={setOpen} />
       </View>
       <Modal visible={open !== undefined} animationType="slide" onRequestClose={close}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
@@ -54,16 +61,19 @@ function BodyPage({
   subscribe,
   query,
   on,
+  changes = 0,
   onOpen,
 }: Props & {
   query: string;
   /** False while nobody can see it. */
   on: boolean;
+  changes?: number;
   onOpen?: (what: 'look' | 'edit') => void;
 }) {
   const page = useRef<WebView<object>>(null);
   const ready = useRef(false);
   const heardAt = useRef(0);
+  const shaped = useRef({ at: 0, changes: 0 });
   const [problem, setProblem] = useState('');
   const home = `${getServer()}/body/`;
   const origin = originOf(home);
@@ -74,6 +84,7 @@ function BodyPage({
 
   const sendShape = useCallback(async () => {
     setProblem('');
+    shaped.current = { at: Date.now(), changes };
     const kept = await getShape();
     const shape = await withSparky(owner, kept).catch((error: Error) => {
       setProblem(error.message);
@@ -83,14 +94,11 @@ function BodyPage({
     say({ type: 'shape', shape });
     const sets = await trained(owner);
     if (sets) say({ type: 'muscles', sets });
-  }, [owner, say]);
+  }, [changes, owner, say]);
 
   useEffect(() => {
     if (!on) return;
-    const wasReady = ready.current;
     say({ type: 'pause', paused: false });
-    // The shape may have changed on the other page.
-    if (wasReady) void sendShape().catch(() => undefined);
     const stop = subscribe((message) => {
       heardAt.current = Date.now();
       say({ type: 'live', message });
@@ -99,7 +107,12 @@ function BodyPage({
       stop();
       say({ type: 'pause', paused: true });
     };
-  }, [on, say, sendShape, subscribe]);
+  }, [on, say, subscribe]);
+  useEffect(() => {
+    if (!on || !ready.current) return;
+    if (shaped.current.changes !== changes || Date.now() - shaped.current.at > OLD_MILLIS)
+      void sendShape().catch(() => undefined);
+  }, [changes, on, sendShape]);
   // An older watch app sends only its newest values, every few seconds.
   useEffect(() => {
     if (!on || Date.now() - heardAt.current < QUIET_MILLIS) return;
