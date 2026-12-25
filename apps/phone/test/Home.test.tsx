@@ -273,6 +273,15 @@ test('looks closer at a marked time, where a finger is more exact', async () => 
   expect(screen.getByText('Yesterday')).toBeTruthy();
 });
 
+test('names the days of a time that goes past midnight in a week', async () => {
+  const user = await openYesterday();
+  await user.press(screen.getByRole('radio', { name: 'Week' }));
+  // 96 points are a week: 105 minutes each.
+  await drag(120, 135);
+  const day = '(Sun|Mon|Tue|Wed|Thu|Fri|Sat)';
+  expect(screen.getByText(new RegExp(`^${day} \\S+ – ${day} \\S+$`))).toBeTruthy();
+});
+
 test('names a label from the watch without touching its time, and moves a note', async () => {
   const startsAt = iso(before(7, 5) + 9_250);
   const unnamed = { id: 'label-1', name: null, startsAt, endsAt: iso(before(7, 25)) };

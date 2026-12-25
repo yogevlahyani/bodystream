@@ -174,8 +174,10 @@ function Past({
     setShown(next);
   };
   const timeOf = ({ from, to }: Range) => {
-    const times = to > from ? `${time(from)} – ${time(to)}` : time(from);
-    return days === 1 ? times : `${weekday(from)} ${times}`;
+    const named = (at: number) => (days === 1 ? '' : `${weekday(at)} `);
+    if (to <= from) return named(from) + time(from);
+    const end = weekday(from) === weekday(to) ? '' : named(to);
+    return `${named(from)}${time(from)} – ${end}${time(to)}`;
   };
 
   const name = () => {
@@ -254,7 +256,11 @@ function Past({
               key={each.label?.id ?? each.note!.startsAt}
               dot={color[each.kind]}
               label={each.name ?? 'No name yet'}
-              value={each.label ? labelTime(each.label) : timeOf(each)}
+              value={
+                each.label
+                  ? `${days === 1 ? '' : `${weekday(each.from)} `}${labelTime(each.label)}`
+                  : timeOf(each)
+              }
               onPress={() => {
                 setMarked({ from: each.from, to: each.to });
                 setMark(each);
