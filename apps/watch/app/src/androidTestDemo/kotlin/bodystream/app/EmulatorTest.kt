@@ -1,6 +1,7 @@
 package bodystream.app
 
 import android.app.Activity
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -62,6 +63,25 @@ class EmulatorTest {
         }
     }
 
+    /** Looks as the phone app does for some seconds, and returns the samples that came: arrival to sample. */
+    private fun watchLive(stream: String, seconds: Int): List<Pair<Long, Long>> {
+        val connection = URI("${BuildConfig.SERVER_URL}/v1/live/stream").toURL().openConnection() as HttpURLConnection
+        connection.setRequestProperty("Authorization", "Bearer $session")
+        connection.readTimeout = 15_000
+        val came = mutableListOf<Pair<Long, Long>>()
+        val end = System.currentTimeMillis() + seconds * 1_000
+        connection.inputStream.bufferedReader().use { lines ->
+            while (System.currentTimeMillis() < end) {
+                val line = lines.readLine() ?: break
+                if (!line.startsWith("data: ")) continue
+                val samples = JSONObject(line.removePrefix("data: ")).getJSONObject("streams").optJSONArray(stream)
+                val now = System.currentTimeMillis()
+                for (i in 0 until (samples?.length() ?: 0)) came += now to samples!!.getJSONArray(i).getLong(0)
+            }
+        }
+        return came
+    }
+
     /** All but the hidden ones. Not `isShown`, which is false for everything while a system window covers the app. */
     private fun views(view: View): Sequence<View> = sequence {
         if (view.visibility == View.GONE) return@sequence
@@ -107,7 +127,14 @@ class EmulatorTest {
 
             app.press("Record")
             app.waitForText(Regex("60 bpm"))
-            call("GET", "/v1/live")
+            // The watch waits for somebody to look. It then sends each sample once, while it is fresh.
+            val live = watchLive("ppg", 12)
+            val times = live.map { it.second }
+            val delays = live.map { it.first - it.second }.sorted()
+            val facts = "${live.size} samples, first ${times.firstOrNull()}, delays ${delays.firstOrNull()} to ${delays.lastOrNull()}"
+            Log.i("BodystreamTest", facts)
+            assertTrue(facts, live.size > 25 * 8 && times == times.sorted().distinct())
+            assertTrue(facts, delays[delays.size / 2] < 1_500)
             app.press("Label")
             app.press("Something else")
             app.waitForText(Regex("End label"))

@@ -41,6 +41,21 @@ Samsung allows ECG, 100 Hz light and oxygen only for 30 seconds, one at a time, 
 
 This is for fitness and wellness only. It is not a medical device.
 
+## Real time
+
+While the phone app is open, the watch sends every sample several times a second, and the server passes them on without storing them. The recording doesn't depend on it: a slow network only loses live samples, and the same samples still arrive in their block.
+
+`GET /v1/live/stream`, with the login of a person, stays open and sends [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html). Lines that start with `:` are signs of life. The server closes it after ten minutes and when it restarts, so connect again. Each message is one piece from one watch:
+
+```
+data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rate":[[1766673600100,61,1]],"accelerometer":[[1766673600060,12,-40,4096],[1766673600100,14,-38,4090]]}}
+```
+
+- `streams` has the new samples of each stream since the last message, oldest first. A sample is its time and then the columns from the table above, in that order. A missing value is `null`. A stream without new samples is left out, so don't expect all of them in each message.
+- Times are Unix milliseconds by the watch's clock, the same as in the recording. `sentAt` is when the watch sent the piece, by the same clock.
+- `clock` is what to add to a watch time to get the server's time, or `null` while the watch doesn't know it yet.
+- Pieces arrive unevenly. To move smoothly, play a little behind the newest sample. `apps/phone/src/samples.ts` does that.
+
 ## Run it on your computer
 
 Needs Node 22.13+, pnpm and Docker.
@@ -85,7 +100,7 @@ To update the watch app, `git pull` and do step 4 again.
 
 If a sensor gives nothing, the watch says why under **Recording**, and so does the phone.
 
-While the phone app is open, the watch sends its newest values every 3 seconds. Otherwise it asks once a minute whether anyone is looking, and sends the recordings every half hour.
+While the phone app is open, the watch sends every sample as it comes, which uses more battery. **Behind your watch** in the phone app shows how late they arrive; tap it to see how much of that is the watch and how much is the way. The recordings go every half hour, whether anyone is looking or not.
 
 Anyone can have an account, but each watch needs steps 1 to 4. The releases have no watch app, because Samsung has to approve and sign off an app with its SDK before anyone hands it out.
 

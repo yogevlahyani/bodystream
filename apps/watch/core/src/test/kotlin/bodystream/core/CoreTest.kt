@@ -179,4 +179,63 @@ class CoreTest {
         labels.end(muchLater)
         assertEquals(listOf(now + 60_000, null), labels.waiting().map { it.endsAt })
     }
+
+    @Test
+    fun `the live view gets each new sample once, and only while somebody looks`() {
+        val live = LiveSamples(maxAgeMillis = 10_000, maxSamples = 3, clock = { now })
+        fun add(age: Long, value: Int) = live.add(ppg, now - age, arrayOf(value, 0))
+        add(0, 1)
+        assertTrue(live.take().isEmpty())
+        live.start()
+        add(60_000, 2)
+        add(40, 3)
+        add(0, 4)
+        assertEquals(mapOf("ppg" to listOf(listOf<Number>(now - 40, 3, 0), listOf<Number>(now, 4, 0))), live.take())
+        assertTrue(live.take().isEmpty())
+        // A slow network: it drops samples instead of filling the memory.
+        repeat(5) { add(0, it) }
+        assertEquals(2, live.take().getValue("ppg").size)
+        live.stop()
+        add(0, 5)
+        assertTrue(live.take().isEmpty())
+    }
+
+    @Test
+    fun `learns the server's clock from the quickest answer`() {
+        val clock = ServerClock()
+        assertEquals(null, clock.ahead)
+        clock.answered(now = 10_500, tookMillis = 400, receivedAt = 10_000)
+        assertEquals(700.0, clock.ahead)
+        clock.answered(now = 20_600, tookMillis = 100, receivedAt = 20_000)
+        assertEquals(650.0, clock.ahead)
+        clock.answered(now = 30_000, tookMillis = 900, receivedAt = 30_000)
+        assertEquals(650.0, clock.ahead)
+    }
+
+    @Test
+    fun `live samples share one connection`() {
+        val ports = mutableSetOf<Int>()
+        val bodies = mutableListOf<String>()
+        val http = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        http.createContext("/") { exchange ->
+            ports += exchange.remoteAddress.port
+            bodies += exchange.requestBody.readBytes().decodeToString()
+            val answer = """{"now":${System.currentTimeMillis() + 5_000}}""".toByteArray()
+            exchange.sendResponseHeaders(200, answer.size.toLong())
+            exchange.responseBody.use { it.write(answer) }
+        }
+        http.start()
+        try {
+            val server = Server("http://localhost:${http.address.port}")
+            val clock = ServerClock()
+            val samples = mapOf("ppg" to listOf(listOf<Number>(now, NO_INT, 0.5f, NO_FLOAT)))
+            repeat(5) { server.live(Registration("id", "token"), samples, clock) }
+            assertEquals(1, ports.size)
+            assertTrue(bodies[0].contains("\"clock\":null"), bodies[0])
+            assertTrue(bodies[4].contains("\"ppg\":[[$now,null,0.5,null]]"), bodies[4])
+            assertEquals(5_000.0, clock.ahead!!, 500.0)
+        } finally {
+            http.stop(0)
+        }
+    }
 }

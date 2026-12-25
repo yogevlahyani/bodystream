@@ -21,6 +21,9 @@ const color = {
   line: '#D5DEDF',
 };
 
+/** The color of a moving line. */
+export const wave = color.accent;
+
 export function Screen({
   children,
   refreshControl,

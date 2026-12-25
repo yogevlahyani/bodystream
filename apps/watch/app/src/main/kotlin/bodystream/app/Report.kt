@@ -15,10 +15,10 @@ fun labels(context: Context): Labels = sharedLabels ?: synchronized(Labels::clas
 
 /**
  * Tells the server how the watch is doing and sends the labels. Returns true while somebody has the
- * phone app open. Not for the main thread.
+ * phone app open, and otherwise waits up to [waitSeconds] for that. Not for the main thread.
  */
 @Throws(IOException::class)
-fun report(context: Context): Boolean {
+fun report(context: Context, waitSeconds: Int = 0): Boolean {
     val settings = Settings(context)
     val registration = settings.registration ?: return false
     val service = CaptureService.running
@@ -29,6 +29,7 @@ fun report(context: Context): Boolean {
         problem = settings.sensorProblem,
         values = service?.newest.orEmpty(),
         labels = waiting,
+        waitSeconds = waitSeconds,
     )
     if (answer == null) {
         settings.unpair()

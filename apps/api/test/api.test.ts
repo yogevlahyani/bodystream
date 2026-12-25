@@ -1,3 +1,4 @@
+import type { AddressInfo } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { decodeBlock, encodeBlock } from '@bodystream/blocks';
 import { sql } from 'drizzle-orm';
@@ -308,6 +309,100 @@ describe('labels and live values', () => {
     ]);
     expect((await report().expect(200)).body.watched).toBe(true);
     await report([], { values: { heart_rate: 'fast' } }).expect(400);
+  });
+
+  describe('in real time', () => {
+    const ppg = [
+      [now, 2_000_000, 0],
+      [now + 40, 2_000_100, null],
+    ];
+    const message = { sentAt: now + 50, clock: -12.5, streams: { ppg } };
+    let base: string;
+    const send = (to: { id: string; token: string }, body: object = message) =>
+      app.http
+        .post(`/v1/watch/${to.id}/samples`)
+        .set({ Authorization: `Bearer ${to.token}` })
+        .send(body);
+    /** Opens the phone's connection and reads messages from it. */
+    const open = async (who: Record<string, string>) => {
+      const closed = new AbortController();
+      const response = await fetch(`${base}/v1/live/stream`, {
+        headers: who,
+        signal: closed.signal,
+      });
+      expect(response.status).toBe(200);
+      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let text = '';
+      return {
+        next: async () => {
+          for (;;) {
+            const found = /data: (.*)\n\n/.exec(text);
+            if (found) {
+              text = text.slice(found.index + found[0].length);
+              return JSON.parse(found[1]!) as object;
+            }
+            const { done, value } = await reader.read();
+            if (done) return undefined;
+            text += value;
+          }
+        },
+        close: () => closed.abort(),
+      };
+    };
+
+    beforeAll(async () => {
+      const { port } = (await app.listen(0)).address() as AddressInfo;
+      base = `http://localhost:${port}`;
+    });
+
+    test('every sample reaches the phones of that person and nobody else', async () => {
+      const other = await newUser(app, 'stream2@example.com');
+      const theirs = await newDevice(app, other);
+      const [one, two, stranger] = await Promise.all([open(user), open(user), open(other)]);
+      const { body } = await send(device).expect(200);
+      expect(Math.abs(body.now - Date.now())).toBeLessThan(5_000);
+      await send(theirs, { ...message, streams: {} }).expect(200);
+      expect(await one.next()).toEqual({ watch: device.id, ...message });
+      expect(await two.next()).toEqual({ watch: device.id, ...message });
+      expect(await stranger.next()).toEqual({ watch: theirs.id, ...message, streams: {} });
+      for (const phone of [one, two, stranger]) phone.close();
+    });
+
+    test('needs a login, the right watch and real numbers', async () => {
+      await app.http.get('/v1/live/stream').expect(401);
+      await send({ id: device.id, token: 'wrong' }).expect(401);
+      await send(device, { ...message, streams: { ppg: [['now', 1]] } }).expect(400);
+      await send(device, { ...message, streams: { ppg: [[now]] } }).expect(400);
+    });
+
+    test('the watch hears at once that somebody opened the phone app', async () => {
+      const person = await newUser(app, 'waits@example.com');
+      const watch = await newDevice(app, person);
+      const wait = (seconds: number) =>
+        fetch(`${base}/v1/watch/${watch.id}?wait=${seconds}`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${watch.token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recording: true, problem: null, values: {}, labels: [] }),
+        }).then((response) => response.json());
+      expect(await wait(1)).toMatchObject({ watched: false });
+
+      const held = wait(60);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const phone = await open(person);
+      expect(await held).toMatchObject({ watched: true });
+      expect(await wait(60)).toMatchObject({ watched: true });
+      phone.close();
+    });
+
+    test('a server that stops lets go of the phones and the watches', async () => {
+      const stopping = await startApp();
+      const { port } = (await stopping.listen(0)).address() as AddressInfo;
+      const person = await newUser(stopping, 'stops@example.com');
+      const phone = await fetch(`http://localhost:${port}/v1/live/stream`, { headers: person });
+      const read = phone.text();
+      await stopping.stop();
+      expect(await read).toBe(':\n\n');
+    });
   });
 });
 

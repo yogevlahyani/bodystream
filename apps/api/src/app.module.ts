@@ -11,6 +11,7 @@ import { createDb, DB, type Db } from './db.js';
 import { DevicesController } from './devices.controller.js';
 import type { Env } from './env.js';
 import { LabelsController } from './labels.controller.js';
+import { LiveHub } from './live.js';
 import { Mcp } from './mcp.js';
 import { S3Storage, STORAGE, type Storage } from './storage.js';
 import { WatchController } from './watch.controller.js';
@@ -48,6 +49,7 @@ export class AppModule {
       providers: [
         BlocksService,
         AveragesService,
+        LiveHub,
         Mcp,
         { provide: DB, useFactory: () => createDb(env.DATABASE_URL) },
         { provide: STORAGE, useValue: storage },

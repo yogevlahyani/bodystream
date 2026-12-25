@@ -27,6 +27,9 @@ import { Labels } from './Labels';
 import { PhoneDay } from './PhoneDay';
 import { ThisPhone } from './ThisPhone';
 import { endVisit, forgetTracking, sendTracking } from './tracking';
+import { RealTime } from './RealTime';
+import { useLive } from './liveStream';
+import type { Samples } from './samples';
 import {
   Button,
   Card,
@@ -67,6 +70,7 @@ export function Home({ email }: { email: string }) {
   const [devices, setDevices] = useState<Device[]>();
   const [labels, setLabels] = useState<Label[]>([]);
   const [live, setLive] = useState<Live[]>([]);
+  const samples = useLive();
   /** Goes up when the phone's own part may have changed. */
   const [version, setVersion] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -193,6 +197,7 @@ export function Home({ email }: { email: string }) {
           key={device.id}
           device={device}
           live={live.find(({ id }) => id === device.id)}
+          samples={samples.get(device.id)}
           onRemove={() => confirmRemove(device)}
         />
       ))}
@@ -219,10 +224,12 @@ export function Home({ email }: { email: string }) {
 function WatchCard({
   device,
   live,
+  samples,
   onRemove,
 }: {
   device: Device;
   live: Live | undefined;
+  samples: Samples | undefined;
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -239,7 +246,12 @@ function WatchCard({
         <Quiet>{state()}</Quiet>
       </Side>
       {live?.problem && <Notice>The watch says: {live.problem}</Notice>}
-      {isLive && liveLines(live.values).map((line) => <Row key={line.label} {...line} />)}
+      {isLive &&
+        (samples && Date.now() - samples.updatedAt < LIVE_SECONDS * 1_000 ? (
+          <RealTime samples={samples} />
+        ) : (
+          liveLines(live.values).map((line) => <Row key={line.label} {...line} />)
+        ))}
       {open ? (
         <Button kind="danger" label="Remove this watch" onPress={onRemove} />
       ) : (

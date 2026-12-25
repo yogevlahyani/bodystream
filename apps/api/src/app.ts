@@ -29,6 +29,7 @@ export async function createApp(
     auth,
   );
   app.use('/mcp', toNodeHandler(app.get(Mcp).handler(mcpUrl(env))));
+  app.use('/v1/watch', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '16kb' }));
   app.use('/v1/blocks', express.raw({ type: 'application/gzip', limit: '4mb' }));
   app.enableShutdownHooks();

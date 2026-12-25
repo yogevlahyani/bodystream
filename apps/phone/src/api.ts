@@ -1,3 +1,4 @@
+import { fetch as openFetch } from 'expo/fetch';
 import { auth, getServer } from './auth';
 
 export interface Device {
@@ -62,12 +63,39 @@ export async function getDays(): Promise<Day[]> {
   return (await call(`/v1/days?tz=${tz}`)).json();
 }
 
+let ahead = 0;
+let quickest = Infinity;
+
+/** How far the server's clock is ahead of this phone's, in milliseconds. */
+export const serverAhead = () => ahead;
+
+/** The quickest answer gives the best guess of the server's clock. */
+function answered(now: string, asked: number) {
+  const took = Date.now() - asked;
+  if (took < 0 || took > quickest) return;
+  quickest = took;
+  ahead = Date.parse(now) - (asked + took / 2);
+}
+
+/** The open connection that brings every live sample. */
+export async function openLive(signal: AbortSignal) {
+  const response = await openFetch(`${getServer()}/v1/live/stream`, {
+    headers: { Cookie: await auth.getCookie() },
+    credentials: 'omit',
+    signal,
+  });
+  if (!response.ok || !response.body) throw new Error(`The server answered ${response.status}`);
+  return response.body;
+}
+
 /** While somebody keeps asking, the watch reports every few seconds. */
 export async function getLive(): Promise<Live[]> {
+  const asked = Date.now();
   const { now, watches } = (await (await call('/v1/live')).json()) as {
     now: string;
     watches: (Omit<Live, 'ageSeconds'> & { at: string })[];
   };
+  answered(now, asked);
   return watches.map(({ at, ...watch }) => ({
     ...watch,
     ageSeconds: (Date.parse(now) - Date.parse(at)) / 1_000,

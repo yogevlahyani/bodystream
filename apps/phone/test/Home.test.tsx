@@ -99,6 +99,33 @@ test('shows live values, and why a sensor is silent', async () => {
   expect(screen.getByText(/Turn on developer mode/)).toBeTruthy();
 });
 
+test('shows every sample while the connection is open, and how far behind it is', async () => {
+  mocked.getLive.mockResolvedValue([
+    { id: 'watch-1', ageSeconds: 1, recording: true, problem: null, values: {} },
+  ]);
+  mocked.serverAhead.mockReturnValue(0);
+  const sentAt = Date.now() - 200;
+  const ppg = Array.from({ length: 25 }, (_, i) => [sentAt - 960 + i * 40, 2_000_000 + i, 0]);
+  const message = {
+    watch: 'watch-1',
+    sentAt,
+    clock: 0,
+    streams: { ppg, heart_rate: [[sentAt, 63, 1]] },
+  };
+  mocked.openLive.mockImplementation(
+    async () =>
+      new ReadableStream({
+        start: (controller) =>
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(message)}\n\n`)),
+      }) as never,
+  );
+  const user = userEvent.setup();
+  await render(<Home email="me@example.com" />);
+  expect(await screen.findByLabelText('Heart rate: 63 bpm')).toBeTruthy();
+  await user.press(screen.getByRole('button', { name: /^Behind your watch: 1\.\d s/ }));
+  expect(screen.getByText('25.0 a second')).toBeTruthy();
+});
+
 test('adds a label, and gives one from the watch its name', async () => {
   const startsAt = new Date(2026, 11, 25, 7, 5, 9, 250).toISOString();
   const endsAt = new Date(2026, 11, 25, 7, 25).toISOString();
