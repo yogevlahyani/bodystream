@@ -31,6 +31,10 @@ function movement(samples?: Samples) {
   return Math.sqrt(line.reduce((sum, g) => sum + (g - mean) ** 2, 0) / line.length);
 }
 
+/** Said wherever the breathing rate is shown. */
+export const ESTIMATED =
+  'Breathing is an estimate from your wrist, made only while your arm is still. It is not a medical measurement.';
+
 /** In the order in which they are shown. */
 export const METRICS: Metric[] = [
   {
@@ -55,6 +59,13 @@ export const METRICS: Metric[] = [
     unit: '°C',
     digits: 1,
     live: ({ skin_temperature }) => skin_temperature?.[0] || null,
+  },
+  {
+    name: 'breathing_rate',
+    label: 'Breathing',
+    unit: 'a minute',
+    digits: 0,
+    live: ({ breathing }) => breathing?.[0],
   },
   { name: 'steps', label: 'Steps', unit: '', digits: 0, amount: true },
   { name: 'heart_rate_variability', label: 'Heart variability', unit: 'ms', digits: 0 },

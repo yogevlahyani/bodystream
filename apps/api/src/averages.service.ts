@@ -1,7 +1,7 @@
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, desc, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
 import { keyOf } from './blocks.service.js';
 import { DB, type Db } from './db.js';
 import {
@@ -31,6 +31,12 @@ export interface Summary {
   /** Share of the time that has data, 0 to 1. Not there for metrics that report only changes. */
   coverage?: number;
 }
+
+/** Files without averages, or with those from before the server knew about breathing. */
+const unfinished = or(
+  isNull(block.minutes),
+  sql`(${block.streams} @> '[{"name":"ppg"}]' and not jsonb_exists(${block.minutes}, 'breathing_rate'))`,
+);
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
 const DIGITS: Partial<Record<Metric, number>> = { rotation: 3 };
@@ -130,7 +136,7 @@ export class AveragesService {
     await this.filling;
   }
 
-  /** Makes the averages of files that have none, newest first. Runs once at a time. */
+  /** Makes the averages of files that lack them, newest first. Runs once at a time. */
   fillIn(): Promise<void> {
     this.filling ??= this.fill()
       .catch((error: unknown) => this.log.error(error))
@@ -144,7 +150,7 @@ export class AveragesService {
       const [next] = await this.db
         .select()
         .from(block)
-        .where(and(isNull(block.minutes), before === undefined ? undefined : lt(block.id, before)))
+        .where(and(unfinished, before === undefined ? undefined : lt(block.id, before)))
         .orderBy(desc(block.id))
         .limit(1);
       if (!next) return;
@@ -194,7 +200,7 @@ export class AveragesService {
         rows.set(metric, merged);
       }
     }
-    const waiting = await this.db.$count(block, and(during(from), isNull(block.minutes)));
+    const waiting = await this.db.$count(block, and(during(from), unfinished));
     if (waiting > 0) void this.fillIn();
     return new Timeline(rows, steps, waiting);
   }

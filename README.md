@@ -8,13 +8,14 @@ watch ── records, keeps blocks on the watch ──HTTPS──> server ──
 phone ── account, pairing, what arrived ─────────────────┘
 ```
 
-| Folder            | What                                                             | Made with                                                                                    |
-| ----------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `apps/api`        | The server                                                       | NestJS, better-auth, Drizzle, Postgres, S3                                                   |
-| `apps/phone`      | Account, pairing, overview, delete                               | React Native (Expo)                                                                          |
-| `apps/watch`      | Records and uploads                                              | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
-| `packages/blocks` | The file format, read and checked                                | TypeScript                                                                                   |
-| `packages/live`   | Plays live samples smoothly, in the phone app and in the browser | TypeScript                                                                                   |
+| Folder               | What                                                                  | Made with                                                                                    |
+| -------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `apps/api`           | The server                                                            | NestJS, better-auth, Drizzle, Postgres, S3                                                   |
+| `apps/phone`         | Account, pairing, overview, delete                                    | React Native (Expo)                                                                          |
+| `apps/watch`         | Records and uploads                                                   | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
+| `packages/blocks`    | The file format, read and checked                                     | TypeScript                                                                                   |
+| `packages/live`      | Plays live samples smoothly, in the phone app and in the browser      | TypeScript                                                                                   |
+| `packages/breathing` | Works out the breathing rate, on the server and live in the phone app | TypeScript                                                                                   |
 
 ## What it records
 
@@ -57,6 +58,22 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 - `clock` is what to add to a watch time to get the server's time, or `null` while the watch doesn't know it yet.
 - Pieces arrive unevenly. To move smoothly, play a little behind the newest sample. `packages/live` does that.
 
+## Breathing rate
+
+The watch doesn't measure breathing. `packages/breathing` works it out from what the watch records anyway: with each breath the light signal rises and falls, the pulse gets stronger and weaker and faster and slower, and the wrist moves a little. If those agree on one rate, that's the answer. It's an estimate, not a medical measurement.
+
+| Tested on                                                                                                                    | Off by, on average   | Within 2 breaths | Had an answer                     |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------- | --------------------------------- |
+| Wrist against a chest belt, 8 people by day ([PPG-DaLiA](https://archive.ics.uci.edu/dataset/495/ppg+dalia))                 | 0.7 breaths a minute | 92%              | 25% of the time the arm was still |
+| Finger against chest and belly belts, 10 people asleep ([CAP Sleep Database](https://physionet.org/content/capslpdb/1.0.0/)) | 1.1 breaths a minute | 84%              | 44% of the time                   |
+
+It wasn't tuned on these people, but on others from the same recordings. None of them wore this watch, so how far off it is on yours is not known. To check, sit still for three minutes, count your breaths for the last one, and compare.
+
+- **No answer** while the arm moves, off the wrist, across a gap in the data, or where the signs disagree. It never fills those in. By day that is most of the time.
+- **It needs a minute:** an answer is made from 62 seconds, so the live value starts after that, and a sudden change shows late.
+- **From 8 to 30 a minute.** Slower breathing, as in some breathing exercises, gives no answer, or sometimes a rate that is too high. If you hold your breath now and then, it shows the rate between the holds.
+- **The rotation sensor** isn't used, because half of it is missing at night.
+
 ## The phone app
 
 - **Now:** your body in 3D, and a card for each metric. A green dot means that the value is from this moment. Without one it's the last value of today, with its time. The watch sends every sample only while this page is open.
@@ -75,7 +92,7 @@ The first page of the phone app, or `https://YOUR-SERVER/body/` in a browser, sh
 | Acceleration                                         | Rings around the wrist, and how far the forearm is up    |
 | Room light                                           | How bright the skin is lit                               |
 
-**Only drawn:** the organs, the vessels, the breathing (always 14 a minute) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
+**Only drawn:** the organs, the vessels, the breathing (always 14 a minute, not your [estimated rate](#breathing-rate)) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
 
 - **Your shape** comes from what you type: gender, height, weight, age and, if you know it, body fat. The body gets exactly that height, and a volume that fits your weight. It can't know your proportions or your face.
 - **From SparkyFitness:** connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) (1.8 or newer) in the phone app, and the body takes the newest weight, height and body fat from it each time you open the app. What SparkyFitness doesn't have stays as you typed it. Make a **Read-only** key for this. In a browser the body has the measures from the last time you opened it on the phone.
@@ -163,7 +180,7 @@ The server speaks [MCP](https://modelcontextprotocol.io), so an assistant can an
 | `list_labels`     | Your labels                                                                                   |
 | `list_activity`   | Your notes, when you were at the places you named, and when the phone's screen was on         |
 
-The metrics are heart rate, heart rate variability, movement, rotation, steps, skin and ambient temperature, light, air pressure and blood oxygen. The server makes the per-minute numbers when a file arrives, and for older files after it starts.
+The metrics are heart rate, heart rate variability, breathing rate, movement, rotation, steps, skin and ambient temperature, light, air pressure and blood oxygen. The server makes the per-minute numbers when a file arrives, and for older files after it starts.
 
 - **Missing data stays missing:** every average of a steady sensor comes with `coverage`, the share of the time that has usable data. An empty stretch is `null`, never a guess. Steps, light and temperatures arrive only now and then, so they have no coverage of their own.
 - **Movement** is the spread of the acceleration within a minute, in milli-g. **Variability** is RMSSD from the watch's own beat intervals, without jumps of more than a fifth. Trust it at rest, not while moving.

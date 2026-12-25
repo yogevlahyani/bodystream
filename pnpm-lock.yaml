@@ -50,6 +50,9 @@ importers:
       '@bodystream/blocks':
         specifier: workspace:*
         version: link:../../packages/blocks
+      '@bodystream/breathing':
+        specifier: workspace:*
+        version: link:../../packages/breathing
       '@bodystream/live':
         specifier: workspace:*
         version: link:../../packages/live
@@ -126,6 +129,9 @@ importers:
       '@better-auth/expo':
         specifier: ^1.7.32
         version: 1.7.32(95a9bee88d1217e4d4aeefcc7297cd64)
+      '@bodystream/breathing':
+        specifier: workspace:*
+        version: link:../../packages/breathing
       '@bodystream/live':
         specifier: workspace:*
         version: link:../../packages/live
@@ -206,6 +212,15 @@ importers:
   apps/watch: {}
 
   packages/blocks:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(jsdom@26.1.0)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))
+
+  packages/breathing:
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

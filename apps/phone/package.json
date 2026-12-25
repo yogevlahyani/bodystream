@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@better-auth/expo": "^1.7.32",
+    "@bodystream/breathing": "workspace:*",
     "@bodystream/live": "workspace:*",
     "better-auth": "^1.7.32",
     "expo": "~58.1.5",

@@ -31,6 +31,10 @@ test('a live value wins, and one that makes no sense is not shown', () => {
     detail: 'Around 00:00',
     live: false,
   });
+  expect(read({ breathing: [13.6] }, 'breathing_rate')).toMatchObject({
+    value: '14 a minute',
+    live: true,
+  });
   expect(read({ light: [0] }, 'light')).toEqual({ value: '0 lux', detail: 'Now', live: true });
   expect(read({ skin_temperature: [0, 0, -1] }, 'skin_temperature').value).toBeNull();
 });

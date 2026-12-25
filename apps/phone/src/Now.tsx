@@ -1,10 +1,11 @@
+import type { LiveBreathing } from '@bodystream/breathing';
 import type { Samples } from '@bodystream/live';
 import { useEffect, useState } from 'react';
 import type { Averages, Device, Live } from './api';
 import { Body } from './Body';
 import { ago, notRecording } from './format';
 import type { LiveData } from './liveStream';
-import { type Metric, METRICS, reading } from './metrics';
+import { ESTIMATED, type Metric, METRICS, reading } from './metrics';
 import { Behind, Wave } from './RealTime';
 import { Card, Heading, LiveMark, Notice, Quiet, Side, Tile, Tiles } from './ui';
 
@@ -55,7 +56,9 @@ export function Now({
         on={on && bodyOn}
         changes={changes}
       />
-      {on && <Metrics live={live} watches={data.watches} today={today} />}
+      {on && (
+        <Metrics live={live} watches={data.watches} breathing={data.breathing} today={today} />
+      )}
       {devices.map((device) => (
         <WatchCard
           key={device.id}
@@ -71,10 +74,12 @@ export function Now({
 function Metrics({
   live,
   watches,
+  breathing,
   today,
 }: {
   live: Live[];
   watches: Map<string, Samples>;
+  breathing: Map<string, LiveBreathing>;
   today: Today;
 }) {
   const [now, setNow] = useState(Date.now);
@@ -83,8 +88,14 @@ function Metrics({
     return () => clearInterval(timer);
   }, []);
   // With more than one watch, the one that said something last.
-  const samples = [...watches.values()].sort((a, b) => b.updatedAt - a.updatedAt).find(isFresh);
-  const newest = samples?.newest(now) ?? live.find(isLive)?.values;
+  const [id, samples] =
+    [...watches]
+      .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+      .find(([, each]) => isFresh(each)) ?? [];
+  const rate = id === undefined ? null : breathing.get(id)?.rate;
+  const newest = samples
+    ? { ...samples.newest(now), ...(rate != null && { breathing: [rate] }) }
+    : live.find(isLive)?.values;
 
   const tile = (metric: Metric, stream?: 'ppg' | 'accelerometer') => (
     <Tile
@@ -98,11 +109,14 @@ function Metrics({
   );
   const [heart, movement, ...others] = METRICS;
   return (
-    <Tiles>
-      {tile(heart!, 'ppg')}
-      {tile(movement!, 'accelerometer')}
-      {others.map((metric) => tile(metric))}
-    </Tiles>
+    <>
+      <Tiles>
+        {tile(heart!, 'ppg')}
+        {tile(movement!, 'accelerometer')}
+        {others.map((metric) => tile(metric))}
+      </Tiles>
+      <Quiet>{ESTIMATED}</Quiet>
+    </>
   );
 }
 

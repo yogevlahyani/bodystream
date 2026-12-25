@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { openLive } from './api';
+import { LiveBreathing } from '@bodystream/breathing';
 import { type LiveMessage, Samples } from '@bodystream/live';
 
 const RETRY_MILLIS = 2_000;
@@ -40,6 +41,8 @@ type Take = (message: LiveMessage) => void;
 export interface LiveData {
   /** The last samples of each watch, by its id. */
   watches: Map<string, Samples>;
+  /** The breathing rate of each watch, by its id. */
+  breathing: Map<string, LiveBreathing>;
   /** Every message as it comes in, until the answer is called. */
   subscribe: (take: Take) => () => void;
 }
@@ -47,6 +50,7 @@ export interface LiveData {
 /** What the watches send at this moment, while the app is on screen and [on]. */
 export function useLive(on: boolean): LiveData {
   const watches = useRef(new Map<string, Samples>());
+  const breathing = useRef(new Map<string, LiveBreathing>());
   const takers = useRef(new Set<Take>());
   const [, setCount] = useState(0);
 
@@ -54,6 +58,9 @@ export function useLive(on: boolean): LiveData {
     const known = watches.current.get(message.watch);
     const samples = known ?? new Samples();
     samples.add(message);
+    const breaths = breathing.current.get(message.watch) ?? new LiveBreathing();
+    breathing.current.set(message.watch, breaths);
+    breaths.add(message);
     for (const each of takers.current) each(message);
     if (known) return;
     watches.current.set(message.watch, samples);
@@ -93,5 +100,5 @@ export function useLive(on: boolean): LiveData {
     };
   }, [on, take]);
 
-  return { watches: watches.current, subscribe };
+  return { watches: watches.current, breathing: breathing.current, subscribe };
 }
