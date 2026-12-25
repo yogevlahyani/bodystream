@@ -4,6 +4,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -141,6 +142,43 @@ export const Small = ({ start, end }: { start: string; end: string }) => (
     <Text style={[styles.quiet, styles.rowLabel]}>{start}</Text>
     <Text style={styles.quiet}>{end}</Text>
   </View>
+);
+
+/** A setting that is on or off. The whole row is the button. */
+export const Toggle = ({
+  label,
+  detail,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  detail: string;
+  value: boolean;
+  onChange: (on: boolean) => void;
+  disabled?: boolean;
+}) => (
+  <Pressable
+    accessibilityRole="switch"
+    accessibilityLabel={label}
+    accessibilityHint={detail}
+    accessibilityState={{ checked: value, disabled: !!disabled }}
+    disabled={!!disabled}
+    onPress={() => onChange(!value)}
+    style={styles.side}
+  >
+    <View style={styles.sideStart}>
+      <Text style={styles.body}>{label}</Text>
+      <Text style={styles.quiet}>{detail}</Text>
+    </View>
+    <View pointerEvents="none">
+      <Switch
+        value={value}
+        trackColor={{ true: '#8CC3C0', false: color.line }}
+        thumbColor={value ? color.accent : '#FFFFFF'}
+      />
+    </View>
+  </Pressable>
 );
 
 /** Ready answers for a field. */

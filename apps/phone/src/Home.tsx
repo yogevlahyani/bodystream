@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, RefreshControl } from 'react-native';
 import {
   type Day,
@@ -24,6 +24,9 @@ import {
   megabytes,
 } from './format';
 import { Labels } from './Labels';
+import { PhoneDay } from './PhoneDay';
+import { ThisPhone } from './ThisPhone';
+import { forgetTracking, sendTracking } from './tracking';
 import {
   Button,
   Card,
@@ -48,14 +51,14 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const LIVE_SECONDS = 8;
 const LIVE_EVERY = 2_000;
 const REST_EVERY = 10_000;
+const TRACK_EVERY = 60_000;
 
 const active = (devices: Device[]) => devices.filter((device) => !device.revokedAt);
 
-/** A label can be there before the first data of the day. */
-function withToday(days: Day[], labels: Label[]) {
+/** Labels, notes and phone use can be there before the first data of the day. */
+function withToday(days: Day[]) {
   const today = dayOf(new Date());
-  const labelled = labels.some(({ startsAt }) => dayOf(new Date(startsAt)) === today);
-  if (!labelled || days.some(({ day }) => day === today)) return days;
+  if (days.some(({ day }) => day === today)) return days;
   return [{ day: today, bytes: 0, streams: {}, recordings: {} }, ...days];
 }
 
@@ -64,25 +67,38 @@ export function Home({ email }: { email: string }) {
   const [devices, setDevices] = useState<Device[]>();
   const [labels, setLabels] = useState<Label[]>([]);
   const [live, setLive] = useState<Live[]>([]);
+  /** Goes up when the phone's own part may have changed. */
+  const [version, setVersion] = useState(0);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const [newDays, newDevices, newLabels] = await Promise.all([
-        getDays(),
-        getDevices(),
-        getLabels(),
-      ]);
-      setDays(newDays);
-      setDevices(active(newDevices));
-      setLabels(newLabels);
-      setProblem('');
-    } catch (error) {
-      setProblem(messageOf(error));
-    }
-  }, []);
+  const trackedAt = useRef(0);
+
+  const load = useCallback(
+    async (everything = false) => {
+      if (everything || Date.now() - trackedAt.current >= TRACK_EVERY) {
+        trackedAt.current = Date.now();
+        // What can't be sent now stays on the phone until the next time.
+        await sendTracking(email).catch(() => undefined);
+        setVersion((old) => old + 1);
+      }
+      try {
+        const [newDays, newDevices, newLabels] = await Promise.all([
+          getDays(),
+          getDevices(),
+          getLabels(),
+        ]);
+        setDays(newDays);
+        setDevices(active(newDevices));
+        setLabels(newLabels);
+        setProblem('');
+      } catch (error) {
+        setProblem(messageOf(error));
+      }
+    },
+    [email],
+  );
 
   // Everything again now and then, and the live values every 2 seconds, while the app is open.
   useEffect(() => {
@@ -121,7 +137,7 @@ export function Home({ email }: { email: string }) {
 
   const refresh = async () => {
     setRefreshing(true);
-    await load();
+    await load(true);
     setRefreshing(false);
   };
 
@@ -133,7 +149,7 @@ export function Home({ email }: { email: string }) {
         style: 'destructive',
         onPress: () => {
           removeDevice(device.id)
-            .then(load)
+            .then(() => load())
             .catch((error: unknown) => setProblem(messageOf(error)));
         },
       },
@@ -190,10 +206,11 @@ export function Home({ email }: { email: string }) {
           Samsung's developer mode on the watch. Press Record there and see what it says.
         </Notice>
       )}
-      {withToday(days ?? [], labels).map((day) => (
-        <DayCard key={day.day} day={day} labels={labels} onChange={load} />
+      {withToday(days ?? []).map((day) => (
+        <DayCard key={day.day} day={day} labels={labels} onChange={load} version={version} />
       ))}
 
+      <ThisPhone owner={email} onChange={() => void load(true)} />
       <Account email={email} />
     </Screen>
   );
@@ -232,14 +249,19 @@ function WatchCard({
   );
 }
 
+/** Older days don't change any more, so they load once. */
+const isRecent = (day: string) => dayOf(new Date(Date.now() - 86_400_000)) <= day;
+
 function DayCard({
   day,
   labels,
   onChange,
+  version,
 }: {
   day: Day;
   labels: Label[];
   onChange: () => Promise<void>;
+  version: number;
 }) {
   const [open, setOpen] = useState<string>();
   const { allDay, measured, also } = dayLines(day);
@@ -268,10 +290,17 @@ function DayCard({
         <Heading>{dayName(day.day)}</Heading>
       </Side>
       <Labels day={day.day} labels={labels} onChange={onChange} />
-      <Group>Recorded all day</Group>
-      {allDay.map(row)}
-      <Group>Only when you measure it on the watch</Group>
-      {measured.map(row)}
+      <PhoneDay day={day.day} version={isRecent(day.day) ? version : 0} />
+      {Object.keys(day.streams).length === 0 ? (
+        <Quiet>Nothing from the watch yet.</Quiet>
+      ) : (
+        <>
+          <Group>Recorded all day</Group>
+          {allDay.map(row)}
+          <Group>Only when you measure it on the watch</Group>
+          {measured.map(row)}
+        </>
+      )}
       {also.length > 0 && <Quiet>Also stored: {also.join(', ')}.</Quiet>}
     </Card>
   );
@@ -325,6 +354,11 @@ function Pair({ onPaired, onCancel }: { onPaired: () => Promise<void>; onCancel?
   );
 }
 
+async function signOut() {
+  await forgetTracking().catch(() => undefined);
+  await auth.signOut();
+}
+
 function Account({ email }: { email: string }) {
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
@@ -334,7 +368,7 @@ function Account({ email }: { email: string }) {
     try {
       const { error } = await auth.deleteUser({ password });
       if (error) setProblem(error.message || `The server answered ${error.status}`);
-      else await auth.signOut();
+      else await signOut();
     } catch {
       setProblem("Can't reach the server");
     }
@@ -346,7 +380,7 @@ function Account({ email }: { email: string }) {
       <Quiet>
         {email} on {getServer()}
       </Quiet>
-      <Button kind="plain" label="Sign out" onPress={() => void auth.signOut()} />
+      <Button kind="plain" label="Sign out" onPress={() => void signOut()} />
       {deleting ? (
         <>
           <Quiet>

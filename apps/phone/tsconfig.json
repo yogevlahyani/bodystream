@@ -1,5 +1,5 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": true, "types": ["jest"] },
-  "include": ["*.ts", "*.tsx", "src", "test"]
+  "include": ["*.ts", "*.tsx", "src", "modules", "test"]
 }

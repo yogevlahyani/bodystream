@@ -27,6 +27,10 @@ const ALSO: Record<string, string> = {
   light: 'room light',
   steps: 'steps',
   watch: 'battery and screen of the watch',
+  room_noise: 'noise in the room',
+  room_light: 'light in the room',
+  room_air: 'temperature and humidity in the room',
+  room_co2: 'CO2 in the room',
   worn: 'on or off the wrist',
 };
 
@@ -118,7 +122,8 @@ export function labelTime(label: Label) {
 
 /** True if data came in, but none from the sensors that need Samsung's SDK. */
 export const lacksBodySensors = ({ streams }: Day) =>
-  Object.keys(streams).length > 0 &&
+  // Every watch has this one. A day with only a room sensor has nothing to miss.
+  streams['gyroscope'] !== undefined &&
   !['heart_rate', 'ppg', 'accelerometer', 'skin_temperature'].some((stream) => streams[stream]);
 
 export const megabytes = (bytes: number) =>

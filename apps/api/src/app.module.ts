@@ -1,5 +1,6 @@
 import { Controller, type DynamicModule, Get, Inject, Module } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { ActivityController } from './activity.controller.js';
 import { AUTH, createAuth } from './auth.js';
 import { BlocksController } from './blocks.controller.js';
 import { BlocksService } from './blocks.service.js';
@@ -31,6 +32,7 @@ export class AppModule {
         DevicesController,
         BlocksController,
         LabelsController,
+        ActivityController,
         WatchController,
       ],
       providers: [

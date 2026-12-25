@@ -87,6 +87,21 @@ While the phone app is open, the watch sends its newest values every 3 seconds. 
 
 Anyone can have an account, but each watch needs steps 1 to 4. The releases have no watch app, because Samsung has to approve and sign off an app with its SDK before anyone hands it out.
 
+## What the phone can add
+
+All of this is off until you turn it on under **This phone** in the app (Android only). It uses the same clock as the watch.
+
+| What      | What the server gets                                                                                      | Permission it needs                     |
+| --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Phone use | The name of the app in front and when the screen was on, from when to when. Never what is in the app      | **Usage access**, in Android's settings |
+| Places    | The names you give to places, and when you were there. The locations stay on the phone and are never sent | **Location, all the time**              |
+| Notes     | What you write, with the time                                                                             | None                                    |
+
+- **Restricted setting:** if Android won't let you turn on usage access, open the app's info, press the three dots and choose **Allow restricted settings**.
+- **Battery:** nothing runs all the time. Android itself keeps the record of phone use and watches the places. The app reads and sends it every few hours, and when you open it. It then also checks once where the phone is, because Android can miss that you left a place.
+- **Accuracy:** Android can notice a place some minutes late. A place is a circle of 120 m.
+- **Turning it off:** the switch stops it. **Delete phone use and places** removes what the server has. Signing out turns everything off and forgets the places on that phone.
+
 ## Deploy
 
 The server is one container (`apps/api/Dockerfile`, built from the repo root). It needs Postgres and an S3 bucket.
@@ -162,12 +177,14 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
     print(label["name"], {name: len(c["t"]) for name, c in samples.items()})
 ```
 
+`GET /v1/activity` gives phone use, places and notes, oldest first, up to 5,000 at a time. It takes `kind` (`app`, `screen`, `place` or `note`), `from` and `to`.
+
 ## How it keeps data safe
 
 - **From other users:** every query takes the user from the login, never from the request. The database also refuses a block whose user doesn't own the device. `apps/api/test/api.test.ts` checks that one person can't see, change or upload into another's data.
 - **On the watch:** it holds a token that can only upload, for that watch only. **Remove** in the phone app ends it. The server keeps only its hash.
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
-- **What the server can see:** everything. The samples are not encrypted against whoever runs the server or the bucket.
+- **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.
 - **Deleting an account** removes its files and rows.
 - **Not there yet:** a forgotten password can't be reset, because the server sends no mail.
 - **Blocks that wait on a watch** go to the account it is paired with at that moment. Upload before you hand the watch to someone else.

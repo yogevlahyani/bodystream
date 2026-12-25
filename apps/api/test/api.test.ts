@@ -48,6 +48,9 @@ describe('accounts', () => {
     ['get', '/v1/days'],
     ['get', '/v1/live'],
     ['get', '/v1/labels'],
+    ['get', '/v1/activity'],
+    ['post', '/v1/activity'],
+    ['delete', '/v1/activity?kind=app'],
     ['put', '/v1/labels/7b0f9a52-3f0e-4c1e-9d7e-2f4b8f0c6a11'],
   ] as const)('%s %s needs a login', async (method, path) => {
     await app.http[method](path).expect(401);
@@ -281,6 +284,60 @@ describe('labels and live values', () => {
     ]);
     expect((await report().expect(200)).body.watched).toBe(true);
     await report([], { values: { heart_rate: 'fast' } }).expect(400);
+  });
+});
+
+describe('what the phone adds', () => {
+  const at = (minute: number) => new Date(now - 3_600_000 + minute * 60_000).toISOString();
+  const place = { kind: 'place', name: 'Gym', startsAt: at(0), endsAt: null };
+  const app1 = { kind: 'app', name: 'Maps', startsAt: at(1), endsAt: at(2) };
+  const app2 = { kind: 'app', name: 'Music', startsAt: at(2), endsAt: at(9) };
+  const note = { kind: 'note', name: 'Slept badly', startsAt: at(3), endsAt: at(3) };
+
+  test('comes back in order, once each, and can be deleted', async () => {
+    const user = await newUser(app, 'phone@example.com');
+    const send = (items: object[]) => app.http.post('/v1/activity').set(user).send({ items });
+    const list = async (query = {}) =>
+      (await app.http.get('/v1/activity').query(query).set(user).expect(200)).body.activity;
+    const remove = (query: object) =>
+      app.http.delete('/v1/activity').query(query).set(user).expect(204);
+
+    await send([]).expect(204);
+    await send([app2, place, app1, note]).expect(204);
+    const left = { ...place, endsAt: at(30) };
+    await send([place, left, app1]).expect(204);
+    expect(await list()).toEqual([left, app1, app2, note]);
+    expect(await list({ kind: 'app', from: at(2) })).toEqual([app2]);
+
+    await remove({ kind: 'app', at: at(1) });
+    expect(await list({ kind: 'app' })).toEqual([app2]);
+    await remove({ kind: 'app' });
+    expect(await list()).toEqual([left, note]);
+
+    await send([{ ...app1, endsAt: at(0) }]).expect(400);
+    await send([{ ...app1, kind: 'location' }]).expect(400);
+    await app.http.delete('/v1/activity').set(user).expect(400);
+  });
+
+  test("another person's stays apart", async () => {
+    const [ana, ben] = [
+      await newUser(app, 'ana2@example.com'),
+      await newUser(app, 'ben2@example.com'),
+    ];
+    await app.http
+      .post('/v1/activity')
+      .set(ana)
+      .send({ items: [app1] })
+      .expect(204);
+    const theirs = { ...app1, name: 'Mail' };
+    await app.http
+      .post('/v1/activity')
+      .set(ben)
+      .send({ items: [theirs] })
+      .expect(204);
+    await app.http.delete('/v1/activity?kind=app').set(ben).expect(204);
+    const { body } = await app.http.get('/v1/activity').set(ana).expect(200);
+    expect(body.activity).toEqual([app1]);
   });
 });
 
