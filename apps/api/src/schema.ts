@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -176,4 +177,23 @@ export const label = pgTable(
     deleted: boolean('deleted').notNull().default(false),
   },
   (t) => [index().on(t.userId, t.startsAt)],
+);
+
+export const ACTIVITY_KINDS = ['app', 'screen', 'place', 'note'] as const;
+
+/** What the phone adds, if its owner turned that on: apps in front, screen on, places, notes. */
+export const activity = pgTable(
+  'activity',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ACTIVITY_KINDS }).notNull(),
+    /** The app's name, the place's name, or the words of the note. Never a location. */
+    name: text('name').notNull(),
+    startsAt: time('starts_at').notNull(),
+    /** Null while someone is still at the place. For a note the same as the start. */
+    endsAt: time('ends_at'),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.startsAt] })],
 );

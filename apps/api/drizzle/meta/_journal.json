@@ -15,6 +15,13 @@
       "when": 1798156392466,
       "tag": "0001_labels_live",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798161007636,
+      "tag": "0002_activity",
+      "breakpoints": true
     }
   ]
 }
