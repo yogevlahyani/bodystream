@@ -134,7 +134,12 @@ test('one account gets at most 3 links an hour', async () => {
 });
 
 test('without a mail key the server runs, and says that it sends no mail', async () => {
-  for (const half of [{}, { RESEND_API_KEY: 'test-key' }, { MAIL_FROM: 'a@example.com' }]) {
+  const missing: Record<string, string>[] = [
+    {},
+    { RESEND_API_KEY: 'test-key' },
+    { MAIL_FROM: 'a@example.com' },
+  ];
+  for (const half of missing) {
     const quiet = await startApp(half);
     try {
       await newUser(quiet, 'me@example.com');
