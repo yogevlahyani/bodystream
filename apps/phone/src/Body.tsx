@@ -6,7 +6,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { getShape, type Live, saveShape, type Shape } from './api';
 import { getServer } from './auth';
 import { useLiveMessages } from './liveStream';
-import { withSparky } from './sparky';
+import { trained, withSparky } from './sparky';
 import { Button, Card, FullScreen, Heading, Problem, Quiet, TitleBar } from './ui';
 
 /** A watch that sends every sample does so several times a second. */
@@ -84,6 +84,8 @@ export function Body({
         });
         ready.current = true;
         say({ type: 'shape', shape });
+        const sets = await trained(owner);
+        if (sets) say({ type: 'muscles', sets });
       }
     } catch (error) {
       const words = error instanceof Error ? error.message : String(error);

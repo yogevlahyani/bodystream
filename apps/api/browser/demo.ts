@@ -1,4 +1,5 @@
 import type { LiveMessage } from '@bodystream/live';
+import type { Sets } from './muscles.js';
 import type { Shape } from './source.js';
 
 /** An invented person, for `/body?demo` and the tests. */
@@ -9,6 +10,16 @@ export const DEMO_SHAPE: Shape = {
   bodyFat: null,
   age: 30,
   wrist: 'left',
+};
+
+export const DEMO_SETS: Sets = {
+  chest: 10,
+  lats: 8,
+  quadriceps: 8,
+  shoulders: 6,
+  glutes: 5,
+  triceps: 4,
+  calves: 3,
 };
 
 /** Made-up samples, in the same form as the watch's. */

@@ -1,5 +1,6 @@
 import { type LiveMessage, Samples } from '@bodystream/live';
 import { DEMO_SHAPE } from './demo.js';
+import type { Sets } from './muscles.js';
 import { makeScene, readOrgans } from './scene.js';
 import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
 import { Reader, type Values } from './signals.js';
@@ -28,11 +29,21 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $<HTMLCanvasElement>('body');
 
 async function start() {
+  let sets: Sets | undefined;
+  let light: (sets: Sets) => void = () => undefined;
   const [source, organs] = await Promise.all([
-    openSource(take),
+    openSource(take, (next) => {
+      sets = next;
+      light(next);
+    }),
     file('organs.bin').then(readOrgans),
   ]);
   const scene = makeScene(canvas, organs, still);
+  light = (next) => {
+    scene.setMuscles(next);
+    writeSets(next);
+  };
+  if (sets) light(sets);
   const models = new Map<string, Model>();
   let shape = source.shape;
 
@@ -197,6 +208,19 @@ function write(values: Values, now: keyof typeof STATES) {
       return row;
     }),
   );
+}
+
+const MOST_NAMES = 6;
+
+function writeSets(sets: Sets) {
+  const names = Object.entries(sets)
+    .sort(([, a], [, b]) => b - a)
+    .map(([name, count]) => `${name} ${count}`.replaceAll(' ', '\u00a0'));
+  const more = names.length - MOST_NAMES;
+  $('trained').hidden = false;
+  $('trained').textContent = names.length
+    ? `Sets in 7 days: ${names.slice(0, MOST_NAMES).join(' · ')}${more > 0 ? ` and ${more} more` : ''}`
+    : 'No sets in SparkyFitness in the last 7 days';
 }
 
 function form(current: () => Shape | null, save: (shape: Shape) => Promise<void>) {

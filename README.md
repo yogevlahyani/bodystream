@@ -73,6 +73,7 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 
 - **Your shape** comes from what you type: gender, height, weight, age and, if you know it, body fat. The body gets exactly that height, and a volume that fits your weight. It can't know your proportions or your face.
 - **From SparkyFitness:** connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) (1.8 or newer) in the phone app, and the body takes the newest weight, height and body fat from it each time you open it there. What SparkyFitness doesn't have stays as you typed it. Make a **Read-only** key for this. In a browser the body has the measures from the last time you opened it on the phone.
+- **Trained muscles** glow violet, by the working sets of the last 7 days in SparkyFitness, and the most from 10 sets on. It counts the main muscle of each exercise. Where they lie is a sketch. Only the phone app shows them, and this server never gets them. If your workouts come from Hevy, SparkyFitness has to have synced them first.
 - **Body fat** is calculated if you leave it empty, from the other four ([Deurenberg, 1991](https://pubmed.ncbi.nlm.nih.gov/2043597/)), give or take 4 points. It's too high for very muscular people. Other gets the male body and the male formula.
 - **The forearm** follows the watch if its crown points to the hand. The watch can't tell where the arm is, only how it's tilted.
 
