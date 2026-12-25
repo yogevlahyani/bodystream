@@ -52,4 +52,13 @@ describeWithServer('with a server', () => {
     expect((await auth.deleteUser({ password: person.password })).error).toBeNull();
     await expect(getDevices()).rejects.toThrow('401');
   });
+
+  test('nobody can ask for reset links without end', async () => {
+    const statuses = [];
+    for (let i = 0; i < 4; i++) {
+      const { error } = await auth.requestPasswordReset({ email: 'nobody@example.com' });
+      statuses.push(error?.status);
+    }
+    expect(statuses.at(-1)).toBe(429);
+  });
 });

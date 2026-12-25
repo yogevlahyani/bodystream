@@ -13,6 +13,10 @@ const schema = z.object({
     .string()
     .default('https://claude.ai/oauth/')
     .transform((list) => list.split(',').flatMap((start) => start.trim() || [])),
+  /** For the link that sets a new password. Leave either one empty and the server sends no mail. */
+  RESEND_API_KEY: z.string().trim().default(''),
+  /** The sender, at a domain that Resend has verified: Bodystream <bodystream@example.com> */
+  MAIL_FROM: z.string().trim().default(''),
   S3_ENDPOINT: z.url(),
   S3_REGION: z.string().default('auto'),
   S3_BUCKET: z.string().min(1),

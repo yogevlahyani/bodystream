@@ -7,9 +7,10 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { bearer, deviceAuthorization, jwt } from 'better-auth/plugins';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, like } from 'drizzle-orm';
 import type { Db } from './db.js';
 import type { Env } from './env.js';
+import { canMail, sendMail } from './mail.js';
 import * as schema from './schema.js';
 import type { Storage } from './storage.js';
 
@@ -28,6 +29,47 @@ export const userPrefix = (userId: string) => `${userId}/`;
 /** The only thing an app that connects can do. There is no way for it to change anything. */
 export const READ = 'data:read';
 export const mcpUrl = (env: Env) => new URL('/mcp', env.PUBLIC_URL).href;
+
+/** How better-auth names a link that sets a new password. */
+const RESET = 'reset-password:';
+/** Of one account at a time, so that nobody can fill someone's inbox. */
+const MAX_RESET_LINKS = 3;
+
+async function mailResetLink(env: Env, db: Db, user: { id: string; email: string }, token: string) {
+  const { verification } = schema;
+  const forget = () => db.delete(verification).where(eq(verification.identifier, RESET + token));
+  const open = await db.$count(
+    verification,
+    and(
+      eq(verification.value, user.id),
+      like(verification.identifier, `${RESET}%`),
+      gt(verification.expiresAt, new Date()),
+    ),
+  );
+  if (open > MAX_RESET_LINKS) {
+    await forget();
+    return;
+  }
+  // Behind the #, the token stays out of the logs of every server on the way.
+  const link = new URL(`/connect/reset#${token}`, env.PUBLIC_URL).href;
+  const mail = {
+    to: user.email,
+    subject: 'Set a new Bodystream password',
+    text: `Someone asked for a new password for your Bodystream account on ${new URL(link).host}.
+
+Set it here. The link works once, for an hour:
+${link}
+
+If that wasn't you, ignore this email. Your password stays as it is.`,
+  };
+  try {
+    await sendMail(env, mail);
+  } catch (error) {
+    // A link that didn't go out doesn't count as one of the three.
+    await forget();
+    throw error;
+  }
+}
 
 export type Auth = ReturnType<typeof createAuth>;
 
@@ -55,6 +97,21 @@ export function createAuth(
       enabled: true,
       minPasswordLength: MIN_PASSWORD,
       maxPasswordLength: MAX_PASSWORD,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      // Doesn't wait for the mail: a slower answer would tell that the account exists.
+      sendResetPassword: async ({ user, token }) => {
+        mailResetLink(env, db, user, token).catch((error: Error) =>
+          console.error(`No mail with a reset link went out. ${error.message}`),
+        );
+      },
+      // Watches and connected apps don't use the password, so they carry on.
+      revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => {
+        const { verification } = schema;
+        await db
+          .delete(verification)
+          .where(and(eq(verification.value, user.id), like(verification.identifier, `${RESET}%`)));
+      },
     },
     // Railway's proxy sets X-Real-IP. X-Forwarded-For can be made up by the caller.
     advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip'] } },
@@ -62,6 +119,7 @@ export function createAuth(
       customRules: {
         '/sign-up/email': { window: 60, max: 5 },
         '/sign-in/email': { window: 60, max: 10 },
+        '/request-password-reset': { window: 60, max: 3 },
       },
     },
     user: {
@@ -79,6 +137,11 @@ export function createAuth(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/request-password-reset' && !canMail(env))
+          throw new APIError('BAD_REQUEST', {
+            message:
+              "This server isn't set up to send email. Whoever runs it can set a new password for you.",
+          });
         if (ctx.path !== '/sign-up/email') return;
         const given = ctx.headers?.get('x-signup-code') ?? '';
         const open = env.SIGNUP_CODE !== '';
