@@ -88,60 +88,75 @@ const FILES: Record<string, [file: URL, type: string]> = {
   'OrbitControls.js': [theirs('three/addons/controls/OrbitControls.js'), JS],
 };
 
-/** So that the browser finds what our own files import by name. */
-const IMPORTS = JSON.stringify({
-  imports: {
-    three: '/body/three.module.js',
-    'three/addons/controls/OrbitControls.js': '/body/OrbitControls.js',
-    '@bodystream/live': '/body/live.js',
-  },
-});
-const security = helmet.contentSecurityPolicy({
-  directives: {
-    scriptSrc: ["'self'", `'sha256-${createHash('sha256').update(IMPORTS).digest('base64')}'`],
-  },
+/**
+ * A part of the address that is new whenever one of the files is. A phone or a network in between may
+ * keep files for hours, whatever we tell it, and then a new page would run with old files.
+ */
+const version = Promise.all(Object.values(FILES).map(([file]) => readFile(file))).then((files) => {
+  const hash = createHash('sha256');
+  for (const file of files) hash.update(file);
+  return hash.digest('hex').slice(0, 16);
 });
 
-const ready = new Map<string, Promise<Buffer>>();
+/** The page's own files, by their version, and where the browser finds what they import by name. */
+const page = version.then(async (version) => {
+  const at = `/body/${version}/`;
+  const imports = JSON.stringify({
+    imports: {
+      three: `${at}three.module.js`,
+      'three/addons/controls/OrbitControls.js': `${at}OrbitControls.js`,
+      '@bodystream/live': `${at}live.js`,
+    },
+  });
+  const html = (await readFile(FILES['index.html']![0], 'utf8'))
+    .replace('<head>', `<head>\n    <base href="${at}" />`)
+    .replace('<script', `<script type="importmap">${imports}</script>\n    <script`);
+  const security = helmet.contentSecurityPolicy({
+    directives: {
+      scriptSrc: ["'self'", `'sha256-${createHash('sha256').update(imports).digest('base64')}'`],
+    },
+  });
+  return { html: await pack(Buffer.from(html)), security };
+});
+// Whoever asks for the page gets the error.
+page.catch(() => undefined);
+
+const pack = (file: Buffer) => promisify(gzip)(file, { level: 9 });
 
 /** Packed once, and then kept. All of them together take about 3 MB. */
-async function pack(name: string) {
-  let file = await readFile(FILES[name]![0]);
-  if (name === 'index.html')
-    file = Buffer.from(
-      file
-        .toString()
-        .replace('<script', `<script type="importmap">${IMPORTS}</script>\n    <script`),
-    );
-  return promisify(gzip)(file, { level: 9 });
-}
+const ready = new Map<string, Promise<Buffer>>();
 
 /** The page with the 3D body. In a browser it asks /v1 as the person who is signed in there. */
 @Controller('body')
 export class BodyPageController {
   @Get()
-  page(@Req() request: Request, @Res() response: Response) {
-    // The page's own files are next to it, so its address has to end with a slash.
+  async page(@Req() request: Request, @Res() response: Response) {
     const [path, query] = request.originalUrl.split('?');
     if (!path!.endsWith('/')) return response.redirect(301, `/body/${query ? `?${query}` : ''}`);
-    return security(request, response, () => void this.send('index.html', response));
-  }
-
-  @Get(':name')
-  file(@Param('name') name: string, @Res() response: Response) {
-    if (!Object.hasOwn(FILES, name)) throw new NotFoundException();
-    return this.send(name, response);
-  }
-
-  private async send(name: string, response: Response) {
-    let file = ready.get(name);
-    if (!file) ready.set(name, (file = pack(name)));
-    response.set({
-      'Content-Type': FILES[name]![1],
-      'Content-Encoding': 'gzip',
+    const { html, security } = await page;
+    security(request, response, () => {
       // The browser keeps it, and asks each time whether it has changed.
-      'Cache-Control': 'no-cache',
+      this.send(html, FILES['index.html']![1], 'no-cache', response);
     });
-    response.send(await file);
+  }
+
+  @Get(':version/:name')
+  async file(
+    @Param('version') asked: string,
+    @Param('name') name: string,
+    @Res() response: Response,
+  ) {
+    if (!Object.hasOwn(FILES, name)) throw new NotFoundException();
+    const [file, type] = FILES[name]!;
+    let packed = ready.get(name);
+    if (!packed) ready.set(name, (packed = readFile(file).then(pack)));
+    // While a new version starts, someone can ask for a file of the other one.
+    const keep = asked === (await version) ? 'public, max-age=31536000, immutable' : 'no-store';
+    this.send(await packed, type, keep, response);
+  }
+
+  private send(packed: Buffer, type: string, keep: string, response: Response) {
+    response.set({ 'Content-Type': type, 'Content-Encoding': 'gzip', 'Cache-Control': keep });
+    response.send(packed);
   }
 }

@@ -1,6 +1,6 @@
 import type { LiveMessage } from '@bodystream/live';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Modal, StyleSheet, View } from 'react-native';
+import { Dimensions, Linking, Modal, StyleSheet, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { getShape, type Live, saveShape, type Shape } from './api';
@@ -14,8 +14,8 @@ const QUIET_MILLIS = 5_000;
 /** After this long, SparkyFitness may know something new. */
 const OLD_MILLIS = 10 * 60_000;
 
-/** Of the body on the main page. */
-export const BODY_HEIGHT = 520;
+/** Of the body on the main page: most of the screen, with the first card looking out under it. */
+export const BODY_HEIGHT = Math.round(Math.min(700, Dimensions.get('window').height * 0.7));
 
 interface Props {
   owner: string;

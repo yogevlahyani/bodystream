@@ -307,10 +307,34 @@ input[type='number'] {
 .small #body {
   touch-action: pan-y !important; /* The controls set their own. */
 }
+.small #open {
+  top: auto;
+  bottom: 8px;
+}
 .small #card {
-  padding: 10px 16px 2px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 8px 12px 2px 16px;
   border-radius: 0;
   box-shadow: none;
+}
+.small #card > * {
+  grid-column: 1 / -1;
+}
+.small #state {
+  grid-column: 1;
+}
+.small #look {
+  position: static;
+  grid-column: 2;
+  transform: none;
+  background: #eef3f3;
+  box-shadow: none;
+}
+.small #look button {
+  min-width: 62px;
+  min-height: 40px;
 }
 .small #wave,
 .small #values,
