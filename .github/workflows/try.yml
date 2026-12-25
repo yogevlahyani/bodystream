@@ -11,8 +11,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
       - run: |
-          (cd apps/watch && ./gradlew :app:assembleSamsungDebug -Pbodystream.standIns && cp app/build/outputs/apk/samsung/debug/*.apk /tmp/new.apk)
-          git worktree add /tmp/old aeee603 && cd /tmp/old/apps/watch && ./gradlew :app:assembleSamsungDebug && cp app/build/outputs/apk/samsung/debug/*.apk /tmp/old.apk
+          cd apps/watch && ./gradlew :app:assembleDemoDebug && cp app/build/outputs/apk/demo/debug/*.apk /tmp/new.apk
       - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/android/sdk/ndk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
