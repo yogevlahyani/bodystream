@@ -23,11 +23,11 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val settings = Settings(applicationContext)
         val registration = settings.registration ?: return@withContext Result.success()
         try {
-            report(applicationContext)
-            if (settings.registration == null) return@withContext Result.success()
             if (uploadAll(spool(applicationContext), Server(BuildConfig.SERVER_URL), registration)) {
                 settings.lastUpload = System.currentTimeMillis()
                 settings.uploadProblem = null
+                // After the recordings, so that a problem here can never hold them back.
+                report(applicationContext)
             } else {
                 settings.unpair()
             }
