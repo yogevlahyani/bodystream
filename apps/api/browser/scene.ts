@@ -658,7 +658,9 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, bones: Bone
       camera.position
         .copy(controls.target)
         .addScaledVector(away.normalize(), far + (going.distance - far) * k);
-      if (controls.target.distanceTo(going.target) < 0.002) going = undefined;
+      // What moves, it only gets close to.
+      const close = followed === 'all' ? 0.002 : 0.02;
+      if (controls.target.distanceTo(going.target) < close) going = undefined;
     }
     // They move, and the camera goes with them.
     if (followed !== 'all' && !going) {
