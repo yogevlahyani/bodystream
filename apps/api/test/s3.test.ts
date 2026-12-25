@@ -29,7 +29,11 @@ test.skipIf(!endpoint)('stores, reads and deletes in a real S3 server', async ()
   await storage.put('ana/2', body);
   await storage.put('ben/1', body);
   expect(await storage.get('ana/1')).toEqual(body);
-  await storage.deletePrefix('ana/');
+  await storage.put('ana/3', body);
+  await storage.delete(['ana/1']);
   await expect(storage.get('ana/1')).rejects.toThrow();
+  expect(await storage.get('ana/2')).toEqual(body);
+  await storage.deletePrefix('ana/');
+  await expect(storage.get('ana/3')).rejects.toThrow();
   expect(await storage.get('ben/1')).toEqual(body);
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
 import { phoneUse } from '../modules/phone-use';
 import { deleteActivity, type Kind } from './api';
+import { MotionSwitch } from './MotionSwitch';
 import { addPlace, getTracking, removePlace, setPhoneUse, type Tracking } from './tracking';
 import { Button, Card, Field, Heading, Inside, Notice, Problem, Quiet, Side, Toggle } from './ui';
 
@@ -129,6 +130,7 @@ export function ThisPhone({ owner, onChange }: { owner: string; onChange: () => 
         </Inside>
       )}
       <Problem>{problem}</Problem>
+      <MotionSwitch owner={owner} />
       <Button
         kind="plain"
         label="Delete phone use and places"

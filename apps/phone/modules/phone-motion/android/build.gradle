@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'bodystream'
+version = '1.0.0'
+
+android {
+  namespace "bodystream.phonemotion"
+  // Files, uploads and the format are the same as on the watch.
+  sourceSets.main.kotlin.srcDir "../../../../watch/core/src/main/kotlin"
+}
+
+dependencies {
+  implementation 'androidx.work:work-runtime:2.10.5'
+}

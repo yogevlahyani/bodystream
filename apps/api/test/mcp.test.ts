@@ -3,7 +3,15 @@ import { gzipSync } from 'node:zlib';
 import { encodeBlock } from '@bodystream/blocks';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { newDevice, newUser, PASSWORD, startApp, type TestApp, upload } from './helpers.js';
+import {
+  newDevice,
+  newUser,
+  PASSWORD,
+  sampleBlock,
+  startApp,
+  type TestApp,
+  upload,
+} from './helpers.js';
 
 const ORIGIN = 'http://localhost:3000';
 const RESOURCE = `${ORIGIN}/mcp`;
@@ -309,6 +317,9 @@ describe('asking', () => {
     await upload(app, device, 1, five(noon + 5 * 60_000, 120, 1100)).expect(201);
     // Nothing from 12:10 to 12:20.
     await upload(app, device, 2, five(noon + 20 * 60_000, 90, 1200)).expect(201);
+    // A phone's motion is newer, but the answers are about the watch.
+    const phone = await newDevice(app, user, 'Phone', 'phone');
+    await upload(app, phone, 0, sampleBlock(noon + 3_600_000)).expect(201);
     await app.http
       .put('/v1/labels/7b0f9a52-3f0e-4c1e-9d7e-2f4b8f0c6a11')
       .set(user)

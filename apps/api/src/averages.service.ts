@@ -13,7 +13,7 @@ import {
   SLOTS,
   summarize,
 } from './minutes.js';
-import { block } from './schema.js';
+import { block, device } from './schema.js';
 import { STORAGE, type Storage } from './storage.js';
 
 const unzip = promisify(gunzip);
@@ -205,7 +205,7 @@ export class AveragesService {
     return new Timeline(rows, steps, waiting);
   }
 
-  /** The first and the last moment of a person's data. */
+  /** The first and the last moment of what a person's watches recorded. */
   async span(userId: string) {
     const [found] = await this.db
       .select({
@@ -213,7 +213,8 @@ export class AveragesService {
         to: sql<Date | null>`max(${block.endsAt})`.mapWith(block.endsAt),
       })
       .from(block)
-      .where(eq(block.userId, userId));
+      .innerJoin(device, eq(device.id, block.deviceId))
+      .where(and(eq(block.userId, userId), eq(device.kind, 'watch')));
     return found ?? { from: null, to: null };
   }
 }
