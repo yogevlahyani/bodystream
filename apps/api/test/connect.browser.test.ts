@@ -180,7 +180,7 @@ test.skipIf(!chrome)(
       }`);
       await browser.open(link);
       await browser.until(
-        `location.pathname === '/connect/reset' && document.getElementById('reset')?.onsubmit`,
+        `location.pathname === '/connect/reset' && Boolean(document.getElementById('reset')?.onsubmit)`,
       );
       await set('a brand new battery', 'a brand new batter');
       await browser.until(
@@ -193,7 +193,7 @@ test.skipIf(!chrome)(
       await browser.open('about:blank');
       await browser.open(link);
       await browser.until(
-        `location.pathname === '/connect/reset' && document.getElementById('reset')?.onsubmit`,
+        `location.pathname === '/connect/reset' && Boolean(document.getElementById('reset')?.onsubmit)`,
       );
       await set('another new battery', 'another new battery');
       await browser.until(
