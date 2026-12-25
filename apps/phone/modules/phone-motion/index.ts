@@ -10,8 +10,10 @@ export interface MotionState {
   on: boolean;
   /** When the recording that runs now started, in Unix milliseconds. Null if none runs. */
   since: number | null;
-  /** This phone's sensors can't wake it, so the recording keeps it awake while it moves. */
-  keepsAwake: boolean;
+  /** This phone's sensors can't wake it, so the recording keeps it awake then. Null if they can. */
+  keepsAwake: 'moving' | 'always' | null;
+  /** How much of the time since then has no samples. */
+  missingSeconds: number;
   waitingBytes: number;
   problem: string | null;
 }

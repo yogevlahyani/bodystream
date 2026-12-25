@@ -31,7 +31,8 @@ class PhoneMotionModule : Module() {
                 "device" to settings.registration?.deviceId,
                 "on" to settings.on,
                 "since" to service?.startedAt?.toDouble(),
-                "keepsAwake" to (service?.needsLock ?: false),
+                "keepsAwake" to service?.keepsAwake,
+                "missingSeconds" to (service?.missingMillis ?: 0) / 1000.0,
                 "waitingBytes" to waitingBytes(context).toDouble(),
                 "problem" to settings.problem,
             )

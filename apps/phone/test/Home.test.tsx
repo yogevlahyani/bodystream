@@ -51,7 +51,8 @@ const noMotion = {
   device: null,
   on: false,
   since: null,
-  keepsAwake: false,
+  keepsAwake: null,
+  missingSeconds: 0,
   waitingBytes: 0,
   problem: null,
 };
@@ -353,10 +354,11 @@ test('motion is off until it is turned on, and then says how the recording is do
       on: true,
       since: Date.parse(at(8, 12)),
       waitingBytes: 3_200_000,
+      missingSeconds: 180,
     }),
   );
   await user.press(toggle);
-  expect(await screen.findByText(/Recording since 08:12\. 3\.2 MB to send/)).toBeTruthy();
+  expect(await screen.findByText(/Recording since 08:12, 3 min missing\. 3\.2 MB to send/)).toBeTruthy();
   expect(toggle).toBeChecked();
 
   motion.stop.mockImplementation(async () => void motion.state.mockReturnValue(mine));

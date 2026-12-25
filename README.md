@@ -160,7 +160,7 @@ With the phone in your pocket, this shows what your legs do, which a watch can't
 | `phone_orientation`   | 50 Hz | x, y, z, w: a quaternion from the phone to east, north and up |
 
 - **Lying still:** after 30 seconds without a movement it keeps one sample a second, because the rest would say the same. Still means that no axis changed by more than 0.3 m/s². When the phone moves again, it keeps everything from 2 seconds before. A gap of more than about a second means that samples are missing.
-- **With the screen off:** some phones have sensors that wake the processor in time. On the others the app keeps it awake while the phone moves, which costs more battery, and the app says so under the switch. There the start of a movement can be missing if the phone's own detector notices it late.
+- **With the screen off:** some phones have sensors that wake the processor in time. On the others the app keeps it awake while the phone moves, which costs more battery. There the start of a movement can be missing if the phone's own detector notices it late. The app says under the switch which kind yours is, and how much is missing.
 - **Sending:** on Wi-Fi, once an hour. Until then it waits on the phone, up to 1 GB.
 - **Size:** calculated from made-up signals, about 5 MB for an hour of walking, 2.6 MB for an hour in the pocket of someone who sits but keeps moving a little, and next to nothing lying still.
 - **The clock:** each device stamps its samples with its own, in Unix time. A Galaxy Watch [takes its time from the phone](https://www.samsung.com/us/support/answer/ANS10003362/) while they are connected, but how close the two stay isn't measured. To line them up exactly, compare the steps, which show in both.

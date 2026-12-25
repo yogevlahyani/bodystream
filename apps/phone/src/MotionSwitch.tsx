@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
-import { clock, dayName, dayOf, megabytes, messageOf } from './format';
+import { clock, dayName, dayOf, duration, megabytes, messageOf } from './format';
 import { eraseMotion, motionState, setMotion } from './motion';
 import { Button, Notice, Problem, Quiet, Toggle } from './ui';
 
@@ -43,7 +43,9 @@ export function MotionSwitch({ owner }: { owner: string }) {
     state.waitingBytes > 0 ? ` ${megabytes(state.waitingBytes)} to send on the next Wi-Fi.` : '';
   const since = () => {
     const day = dayName(dayOf(new Date(state.since!)));
-    return `Recording since ${day === 'Today' ? '' : `${day}, `}${clock(state.since!)}.`;
+    const missing =
+      state.missingSeconds > 0 ? `${duration(state.missingSeconds)} missing` : 'nothing missing';
+    return `Recording since ${day === 'Today' ? '' : `${day}, `}${clock(state.since!)}, ${missing}.`;
   };
   return (
     <>
@@ -62,7 +64,9 @@ export function MotionSwitch({ owner }: { owner: string }) {
         </Notice>
       )}
       {on && state.keepsAwake && (
-        <Quiet>This phone can’t sleep while it moves, because its sensors wouldn’t wake it.</Quiet>
+        <Quiet>
+          {`This phone can’t sleep while it ${state.keepsAwake === 'always' ? 'records' : 'moves'}, because its sensors wouldn’t wake it.`}
+        </Quiet>
       )}
       {!on && waits !== '' && <Quiet>{waits.trim()}</Quiet>}
       <Problem>{problem || state.problem || ''}</Problem>

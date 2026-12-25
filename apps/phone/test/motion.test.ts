@@ -33,7 +33,8 @@ const nothing: MotionState = {
   device: null,
   on: false,
   since: null,
-  keepsAwake: false,
+  keepsAwake: null,
+  missingSeconds: 0,
   waitingBytes: 0,
   problem: null,
 };

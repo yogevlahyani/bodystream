@@ -60,7 +60,16 @@ class MotionService : Service(), SensorEventListener {
     private var finishing = false
 
     /** True if this phone's sensors can't wake it. */
-    var needsLock = false
+    private var needsLock = false
+
+    /** When this keeps the processor awake: "moving", "always" or null for never. */
+    val keepsAwake get() = if (!needsLock) null else if (watcher != null) "moving" else "always"
+
+    private var recordedAt = 0L
+
+    /** How much of the time since [startedAt] has no samples. */
+    @Volatile
+    var missingMillis = 0L
         private set
 
     var startedAt = 0L
@@ -130,6 +139,10 @@ class MotionService : Service(), SensorEventListener {
     }
 
     private fun record(stream: Stream, time: Long, values: FloatArray) {
+        if (stream === accelerometer) {
+            if (recordedAt != 0L && time - recordedAt > LONGEST_STEP) missingMillis += time - recordedAt
+            recordedAt = time
+        }
         // Turned into clock time the same way as on the watch.
         val clock = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         recorder.add(stream, time + clock, *values.toTypedArray())
@@ -236,6 +249,8 @@ class MotionService : Service(), SensorEventListener {
         /** Sensors hold samples back for so long, which saves battery. */
         private const val MAX_DELAY_MICROS = 10_000_000
         private const val ENOUGH_HELD = 300
+        /** Lying still there is one sample a second. */
+        private const val LONGEST_STEP = 1_500L
         private const val AWAKE_MILLIS = 60_000L
         private const val FLUSH_MILLIS = 1_500L
 
