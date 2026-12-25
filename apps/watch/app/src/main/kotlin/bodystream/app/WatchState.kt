@@ -31,7 +31,7 @@ class WatchState(private val context: Context) {
         val battery = battery ?: return
         val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
         val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-        val now = listOf(
+        val now = listOf<Number>(
             level * 100 / scale,
             if (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) 1 else 0,
             if (screenOn) 1 else 0,
