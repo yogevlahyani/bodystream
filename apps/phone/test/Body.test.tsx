@@ -4,9 +4,11 @@ import { AppState, Linking } from 'react-native';
 import { said as posted } from 'react-native-webview';
 import * as api from '../src/api';
 import { BodyCard } from '../src/Body';
+import { withSparky } from '../src/sparky';
 
 jest.mock('../src/auth', () => ({ getServer: () => 'https://test' }));
 jest.mock('../src/api');
+jest.mock('../src/sparky');
 jest.mock(
   'react-native-safe-area-context',
   () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
@@ -25,6 +27,7 @@ beforeEach(async () => {
   jest.resetAllMocks();
   jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
   mocked.getShape.mockResolvedValue(shape);
+  jest.mocked(withSparky).mockImplementation(async (_owner, kept) => kept);
 });
 
 const message = { watch: 'w', sentAt: 1, clock: 0, streams: { heart_rate: [[1, 61, 1]] } };
@@ -43,7 +46,7 @@ const sendsSamples = () =>
   );
 
 async function open(live: api.Live[] = []) {
-  const shown = await render(<BodyCard live={live} />);
+  const shown = await render(<BodyCard owner="ann@example.com" live={live} />);
   await userEvent.setup().press(screen.getByRole('button', { name: 'Open' }));
   return shown;
 }
@@ -56,6 +59,18 @@ test('gives the page the shape and the live samples, and never the login', async
   await fromPage({ type: 'ready' });
   expect(said()).toEqual([{ type: 'shape', shape }]);
   await waitFor(() => expect(said()).toContainEqual({ type: 'live', message }));
+});
+
+test('takes the weight from SparkyFitness, and shows the last one if it fails', async () => {
+  jest.mocked(withSparky).mockResolvedValueOnce({ ...shape, weight: 70 });
+  await open();
+  await fromPage({ type: 'ready' });
+  expect(withSparky).toHaveBeenCalledWith('ann@example.com', shape);
+  expect(said().at(-1)).toEqual({ type: 'shape', shape: { ...shape, weight: 70 } });
+  jest.mocked(withSparky).mockRejectedValueOnce(new Error("Can't reach SparkyFitness"));
+  await fromPage({ type: 'ready' });
+  expect(said().at(-1)).toEqual({ type: 'shape', shape });
+  expect(screen.getByRole('alert')).toHaveTextContent("Can't reach SparkyFitness");
 });
 
 test('saves the shape for the page, and tells it what went wrong', async () => {
@@ -93,10 +108,10 @@ test("shows an older watch app's newest values", async () => {
   ];
   const { rerender } = await open(old(1));
   await fromPage({ type: 'ready' });
-  await rerender(<BodyCard live={old(2)} />);
+  await rerender(<BodyCard owner="ann@example.com" live={old(2)} />);
   const live = said().filter(({ type }: { type: string }) => type === 'live');
   expect(live).toHaveLength(1);
   expect(live[0].message.streams.heart_rate[0].slice(1)).toEqual([64, 1]);
-  await rerender(<BodyCard live={old(60)} />);
+  await rerender(<BodyCard owner="ann@example.com" live={old(60)} />);
   expect(said().filter(({ type }: { type: string }) => type === 'live')).toHaveLength(1);
 });

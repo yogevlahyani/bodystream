@@ -72,6 +72,7 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 **Only drawn:** the organs, the vessels, the breathing (always 14 a minute) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
 
 - **Your shape** comes from what you type: gender, height, weight, age and, if you know it, body fat. The body gets exactly that height, and a volume that fits your weight. It can't know your proportions or your face.
+- **From SparkyFitness:** connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) (1.8 or newer) in the phone app, and the body takes the newest weight, height and body fat from it each time you open it there. What SparkyFitness doesn't have stays as you typed it. Make a **Read-only** key for this. In a browser the body has the measures from the last time you opened it on the phone.
 - **Body fat** is calculated if you leave it empty, from the other four ([Deurenberg, 1991](https://pubmed.ncbi.nlm.nih.gov/2043597/)), give or take 4 points. It's too high for very muscular people. Other gets the male body and the male formula.
 - **The forearm** follows the watch if its crown points to the hand. The watch can't tell where the arm is, only how it's tilted.
 
@@ -263,7 +264,7 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
 - **From apps:** an app signs in with OAuth, never with your password. Its token opens only `/mcp`, which only reads, and only your data. No app can register itself: the server accepts only those in `MCP_CLIENTS`, which is Claude unless you change it. `apps/api/test/mcp.test.ts` checks this.
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
 - **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.
-- **Your shape:** height, weight, age, gender and body fat are health data too. They go only to your own account, and never into a log.
+- **Your shape:** height, weight, age, gender and body fat are health data too. They go only to your own account, and never into a log. A SparkyFitness key stays in the phone's key store: the phone reads from SparkyFitness itself, and this server never sees the key.
 - **Deleting an account** removes its files and rows.
 - **A forgotten password:** the link goes only to the account's own email, works once and ends after an hour. The answer is the same whether the email has an account or not. An account gets at most 3 links an hour. See [Forgotten passwords](#forgotten-passwords).
 - **Blocks that wait on a watch** go to the account it is paired with at that moment. Upload before you hand the watch to someone else.
