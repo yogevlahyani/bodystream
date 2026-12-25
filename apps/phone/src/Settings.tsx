@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { type Device, pairWatch, removeDevice } from './api';
 import { auth, getServer } from './auth';
-import { ago, messageOf } from './format';
+import { ago, megabytes, messageOf } from './format';
+import { finishMotion, forgetMotion } from './motion';
 import { forgetSparky } from './sparky';
 import { SparkyCard } from './SparkyCard';
 import { ThisPhone } from './ThisPhone';
@@ -128,14 +129,30 @@ export function Pair({
 async function signOut() {
   await endVisit().catch(() => undefined);
   await forgetTracking().catch(() => undefined);
+  await forgetMotion().catch(() => undefined);
   await forgetSparky().catch(() => undefined);
   await auth.signOut();
+}
+
+/** Only asks if this phone recorded motion that can't go now. */
+async function leave() {
+  const left = await finishMotion().catch(() => 0);
+  if (left === 0) return signOut();
+  Alert.alert(
+    `Sign out and lose ${megabytes(left)}?`,
+    'Motion is off now, but this phone still has some that it hasn’t sent. If you stay, it goes on the next Wi-Fi.',
+    [
+      { text: 'Stay', style: 'cancel' },
+      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+    ],
+  );
 }
 
 function Account({ email }: { email: string }) {
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState('');
+  const [leaving, setLeaving] = useState(false);
 
   async function deleteAll() {
     try {
@@ -153,7 +170,15 @@ function Account({ email }: { email: string }) {
       <Quiet>
         {email} on {getServer()}
       </Quiet>
-      <Button kind="plain" label="Sign out" onPress={() => void signOut()} />
+      <Button
+        kind="plain"
+        label={leaving ? 'Signing out' : 'Sign out'}
+        disabled={leaving}
+        onPress={() => {
+          setLeaving(true);
+          void leave().finally(() => setLeaving(false));
+        }}
+      />
       {deleting ? (
         <>
           <Quiet>

@@ -46,6 +46,7 @@ jest.mock('../modules/phone-use', () => ({
   phoneUse: { isAllowed: jest.fn(), events: jest.fn() },
 }));
 jest.mock('../src/api', () => ({ sendActivity: jest.fn() }));
+jest.mock('../src/motion', () => ({ checkMotion: jest.fn() }));
 
 const location = jest.mocked(Location);
 const use = jest.mocked(phoneUse!);

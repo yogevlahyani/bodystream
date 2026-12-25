@@ -52,6 +52,7 @@ describe('accounts', () => {
     ['get', '/v1/activity'],
     ['post', '/v1/activity'],
     ['delete', '/v1/activity?kind=app'],
+    ['delete', '/v1/blocks?kind=phone'],
     ['put', '/v1/labels/7b0f9a52-3f0e-4c1e-9d7e-2f4b8f0c6a11'],
   ] as const)('%s %s needs a login', async (method, path) => {
     await app.http[method](path).expect(401);
@@ -473,6 +474,40 @@ describe('what the phone adds', () => {
     await app.http.delete('/v1/activity?kind=app').set(ben).expect(204);
     const { body } = await app.http.get('/v1/activity').set(ana).expect(200);
     expect(body.activity).toEqual([app1]);
+  });
+});
+
+describe("a phone's own motion", () => {
+  test('is stored like a watch, and deleting it leaves the watch and other people alone', async () => {
+    const user = await newUser(app, 'motion@example.com');
+    const other = await newUser(app, 'motion2@example.com');
+    const watch = await newDevice(app, user);
+    const phone = await newDevice(app, user, 'Phone', 'phone');
+    const theirs = await newDevice(app, other, 'Phone', 'phone');
+    const { body: devices } = await app.http.get('/v1/devices').set(user).expect(200);
+    expect(devices).toMatchObject([
+      { id: phone.id, kind: 'phone' },
+      { id: watch.id, kind: 'watch' },
+    ]);
+    for (const device of [watch, phone, theirs])
+      await upload(app, device, 0, sampleBlock(now)).expect(201);
+    await upload(app, phone, 1, sampleBlock(now + 1_000)).expect(201);
+
+    const stored = async (who: Record<string, string>) =>
+      (await app.http.get('/v1/blocks').set(who).expect(200)).body.blocks.map(
+        ({ deviceId }: { deviceId: string }) => deviceId,
+      );
+    const files = app.storage.files.size;
+    // Never by leaving something out, and never what a watch recorded.
+    await app.http.delete('/v1/blocks').set(user).expect(400);
+    await app.http.delete('/v1/blocks?kind=watch').set(user).expect(400);
+    expect(await stored(user)).toHaveLength(3);
+    await app.http.delete('/v1/blocks?kind=phone').set(user).expect(204);
+    expect(await stored(user)).toEqual([watch.id]);
+    expect(await stored(other)).toEqual([theirs.id]);
+    expect(app.storage.files.size).toBe(files - 2);
+    // It goes on recording afterwards.
+    await upload(app, phone, 2, sampleBlock(now + 2_000)).expect(201);
   });
 });
 

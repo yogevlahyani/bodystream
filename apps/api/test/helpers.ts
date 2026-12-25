@@ -80,8 +80,13 @@ export async function newUser(app: TestApp, email: string) {
   return { Authorization: `Bearer ${response.headers['set-auth-token']}` };
 }
 
-export async function newDevice(app: TestApp, user: Record<string, string>, name = 'Watch') {
-  const { body } = await app.http.post('/v1/devices').set(user).send({ name }).expect(201);
+export async function newDevice(
+  app: TestApp,
+  user: Record<string, string>,
+  name = 'Watch',
+  kind?: 'phone',
+) {
+  const { body } = await app.http.post('/v1/devices').set(user).send({ name, kind }).expect(201);
   return body as { id: string; token: string };
 }
 

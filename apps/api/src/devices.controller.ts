@@ -17,10 +17,13 @@ import { z } from 'zod';
 import { sha256 } from './auth.js';
 import { DB, type Db } from './db.js';
 import { type Caller, UserGuard, Who } from './guards.js';
-import { device } from './schema.js';
+import { device, DEVICE_KINDS } from './schema.js';
 import { ZodPipe } from './zod.pipe.js';
 
-const newDevice = z.object({ name: z.string().trim().min(1).max(60) });
+const newDevice = z.object({
+  name: z.string().trim().min(1).max(60),
+  kind: z.enum(DEVICE_KINDS).default('watch'),
+});
 
 @Controller('v1/devices')
 @UseGuards(UserGuard)
@@ -31,14 +34,14 @@ export class DevicesController {
   @Post()
   async create(
     @Who() { userId }: Caller,
-    @Body(new ZodPipe(newDevice)) { name }: z.infer<typeof newDevice>,
+    @Body(new ZodPipe(newDevice)) { name, kind }: z.infer<typeof newDevice>,
   ) {
     const token = randomBytes(32).toString('base64url');
     const [created] = await this.db
       .insert(device)
-      .values({ userId, name, tokenHash: sha256(token) })
+      .values({ userId, name, kind, tokenHash: sha256(token) })
       .returning({ id: device.id });
-    return { id: created!.id, token };
+    return { id: created!.id, kind, token };
   }
 
   @Get()
@@ -47,6 +50,7 @@ export class DevicesController {
       .select({
         id: device.id,
         name: device.name,
+        kind: device.kind,
         createdAt: device.createdAt,
         lastSeenAt: device.lastSeenAt,
         revokedAt: device.revokedAt,

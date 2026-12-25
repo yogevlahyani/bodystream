@@ -56,7 +56,25 @@ async function call(path: string, method = 'GET', body?: object) {
   return response;
 }
 
-export const getDevices = async (): Promise<Device[]> => (await call('/v1/devices')).json();
+/** The watches. This phone is on the server's list too once it sends its motion. */
+export async function getDevices(): Promise<Device[]> {
+  const devices = (await (await call('/v1/devices')).json()) as (Device & { kind?: string })[];
+  return devices.filter(({ kind }) => kind !== 'phone');
+}
+
+/** Gives this phone its own place on the server, and a token that can only upload there. */
+export async function addThisPhone(name: string): Promise<{ id: string; token: string }> {
+  const made = await (await call('/v1/devices', 'POST', { name, kind: 'phone' })).json();
+  // An older server doesn't know phones. It would show this one as a silent watch.
+  if (made.kind === 'phone') return made;
+  await removeDevice(made.id);
+  throw new Error('This server is too old for this. Update it first');
+}
+
+/** Deletes everything that phones recorded for this account. */
+export const deleteMotion = async (): Promise<void> => {
+  await call('/v1/blocks?kind=phone', 'DELETE');
+};
 
 /** The days with data among the last [count], newest first. */
 export async function getDays(count: number): Promise<Day[]> {

@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
   Header,
+  HttpCode,
   HttpStatus,
   Inject,
   Param,
@@ -31,6 +33,8 @@ const listQuery = z.object({
   to: z.coerce.date().optional(),
   after: z.coerce.number().int().min(0).optional(),
 });
+/** Only this. What a watch recorded goes away with the account. */
+const deleteQuery = z.object({ kind: z.literal('phone') });
 const daysQuery = z.object({
   tz: z.string().max(64).refine(isTimeZone, 'Unknown time zone').default('UTC'),
   limit: z.coerce.number().int().min(1).max(366).default(14),
@@ -71,6 +75,17 @@ export class BlocksController {
   async download(@Who() { userId }: Caller, @Param('id', ParseIntPipe) id: number) {
     const body = await this.blocks.read(userId, id);
     return new StreamableFile(body, { type: 'application/gzip', length: body.byteLength });
+  }
+
+  /** Everything that this person's phones recorded. */
+  @Delete('blocks')
+  @UseGuards(UserGuard)
+  @HttpCode(204)
+  async remove(
+    @Who() { userId }: Caller,
+    @Query(new ZodPipe(deleteQuery)) { kind }: z.infer<typeof deleteQuery>,
+  ) {
+    await this.blocks.remove(userId, kind);
   }
 
   @Get('days')

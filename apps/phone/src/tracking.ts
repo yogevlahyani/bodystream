@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { phoneUse } from '../modules/phone-use';
 import { type Activity, sendActivity } from './api';
+import { checkMotion } from './motion';
 import { toSpans } from './spans';
 
 const SEND = 'send-activity';
@@ -159,7 +160,10 @@ export function sendTracking(owner?: string): Promise<void> {
 }
 
 async function send(owner?: string) {
-  if (owner) await getTracking(owner);
+  if (owner) {
+    await checkMotion(owner);
+    await getTracking(owner);
+  }
   await checkPlace();
   const before = read();
   if (!before) return;

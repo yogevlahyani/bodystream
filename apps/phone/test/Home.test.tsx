@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { Alert, AppState, Platform, Switch } from 'react-native';
+import { phoneMotion } from '../modules/phone-motion';
 import { phoneUse } from '../modules/phone-use';
 import * as api from '../src/api';
 import { auth } from '../src/auth';
@@ -22,8 +23,12 @@ jest.mock('../src/tracking', () => ({
 jest.mock('../modules/phone-use', () => ({
   phoneUse: { isAllowed: jest.fn(), openSettings: jest.fn() },
 }));
+jest.mock('../modules/phone-motion', () => ({
+  phoneMotion: { state: jest.fn(), resume: jest.fn(), stop: jest.fn(), stopAndSend: jest.fn() },
+}));
 
 const mocked = jest.mocked(api);
+const motion = jest.mocked(phoneMotion!);
 const watch = {
   id: 'watch-1',
   name: 'Galaxy Watch Ultra',
@@ -39,6 +44,16 @@ const off: tracking.Tracking = {
   here: null,
   movedAt: 0,
   waiting: [],
+};
+const noMotion = {
+  available: true,
+  owner: null,
+  device: null,
+  on: false,
+  since: null,
+  keepsAwake: false,
+  waitingBytes: 0,
+  problem: null,
 };
 const at = (hours: number, minutes = 0) =>
   new Date(new Date().setHours(hours, minutes, 0, 0)).toISOString();
@@ -92,6 +107,7 @@ beforeEach(() => {
   jest.mocked(tracking.endVisit).mockResolvedValue();
   jest.mocked(tracking.forgetTracking).mockResolvedValue();
   jest.mocked(tracking.getTracking).mockResolvedValue(off);
+  motion.state.mockReturnValue(noMotion);
 });
 
 test('shows what arrived, what is missing, and the watches that can still send', async () => {
@@ -323,6 +339,54 @@ test('phone use is off until it is turned on, and then Android has to allow it',
   expect(tracking.setPhoneUse).toHaveBeenCalledWith('me@example.com', true);
   await user.press(await screen.findByRole('button', { name: "Open Android's settings" }));
   expect(phoneUse!.openSettings).toHaveBeenCalled();
+});
+
+test('motion is off until it is turned on, and then says how the recording is doing', async () => {
+  const mine = { ...noMotion, owner: 'me@example.com', device: 'phone-1' };
+  motion.state.mockReturnValue(mine);
+  const user = await openTab('Settings');
+  const toggle = await screen.findByRole('switch', { name: 'Motion' });
+  expect(toggle).not.toBeChecked();
+  motion.resume.mockImplementation(() =>
+    motion.state.mockReturnValue({
+      ...mine,
+      on: true,
+      since: Date.parse(at(8, 12)),
+      waitingBytes: 3_200_000,
+    }),
+  );
+  await user.press(toggle);
+  expect(await screen.findByText(/Recording since 08:12\. 3\.2 MB to send/)).toBeTruthy();
+  expect(toggle).toBeChecked();
+
+  motion.stop.mockImplementation(async () => void motion.state.mockReturnValue(mine));
+  await user.press(toggle);
+  await waitFor(() => expect(toggle).not.toBeChecked());
+});
+
+test('says so when Android stopped the recording, and does not show what is not there', async () => {
+  motion.state.mockReturnValue({ ...noMotion, owner: 'me@example.com', on: true });
+  const user = await openTab('Settings');
+  expect(await screen.findByText(/Android stopped the recording/)).toBeTruthy();
+  motion.state.mockReturnValue({ ...noMotion, available: false });
+  await user.press(screen.getByRole('tab', { name: 'Now' }));
+  await user.press(screen.getByRole('tab', { name: 'Settings' }));
+  expect(await screen.findByRole('switch', { name: 'Phone use' })).toBeTruthy();
+  expect(screen.queryByRole('switch', { name: 'Motion' })).toBeNull();
+});
+
+test('signing out asks first if motion would be lost', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  motion.state.mockReturnValue({ ...noMotion, owner: 'me@example.com', device: 'phone-1' });
+  motion.stopAndSend.mockResolvedValueOnce(12_000_000);
+  const user = await openTab('Settings');
+  await user.press(await screen.findByRole('button', { name: 'Sign out' }));
+  await waitFor(() => expect(alert.mock.calls[0]![0]).toBe('Sign out and lose 12.0 MB?'));
+  expect(auth.signOut).not.toHaveBeenCalled();
+  motion.stopAndSend.mockResolvedValueOnce(0);
+  await user.press(await screen.findByRole('button', { name: 'Sign out' }));
+  await waitFor(() => expect(auth.signOut).toHaveBeenCalled());
+  expect(alert).toHaveBeenCalledTimes(1);
 });
 
 test('shows phone use and places of a day', async () => {

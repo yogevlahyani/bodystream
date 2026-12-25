@@ -12,7 +12,7 @@ phone ── account, pairing, what arrived ────────────
 | ----------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `apps/api`        | The server                                                       | NestJS, better-auth, Drizzle, Postgres, S3                                                   |
 | `apps/phone`      | Account, pairing, overview, delete                               | React Native (Expo)                                                                          |
-| `apps/watch`      | Records and uploads                                              | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
+| `apps/watch`      | Records and uploads. The phone app uses its `core` too           | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
 | `packages/blocks` | The file format, read and checked                                | TypeScript                                                                                   |
 | `packages/live`   | Plays live samples smoothly, in the phone app and in the browser | TypeScript                                                                                   |
 
@@ -142,11 +142,30 @@ All of this is off until you turn it on under **Settings** in the app (Android o
 | Phone use | The name of the app in front and when the screen was on, from when to when. Never what is in the app      | **Usage access**, in Android's settings |
 | Places    | The names you give to places, and when you were there. The locations stay on the phone and are never sent | **Location, all the time**              |
 | Notes     | What you write, and the time it is about                                                                  | None                                    |
+| Motion    | How the phone moves, turns and lies, all day                                                              | **Notifications**, to show it records   |
 
 - **Restricted setting:** if Android won't let you turn on usage access, open the app's info, press the three dots and choose **Allow restricted settings**.
-- **Battery:** nothing runs all the time. Android itself keeps the record of phone use and watches the places. The app reads and sends it every few hours, and when you open it. It then also checks once where the phone is, because Android can miss that you left a place.
+- **Battery:** only **Motion** runs all the time. For the others, Android itself keeps the record of phone use and watches the places. The app reads and sends it every few hours, and when you open it. It then also checks once where the phone is, because Android can miss that you left a place.
 - **Accuracy:** Android can notice a place some minutes late. A place is a circle of 120 m.
-- **Turning it off:** the switch stops it. **Delete phone use and places** removes what the server has. Signing out turns everything off and forgets the places on that phone.
+- **Turning it off:** the switch stops it. **Delete motion** and **Delete phone use and places** remove what the server has. Signing out turns everything off, forgets the places on that phone and first sends the motion that still waits.
+
+### Motion
+
+With the phone in your pocket, this shows what your legs do, which a watch can't see. The files come in the same way as the watch's, under their own names:
+
+| Stream                | Rate  | Columns                                                       |
+| --------------------- | ----- | ------------------------------------------------------------- |
+| `phone_accelerometer` | 50 Hz | x, y, z in m/s², with the pull of the earth                   |
+| `phone_gyroscope`     | 50 Hz | x, y, z in rad/s                                              |
+| `phone_orientation`   | 50 Hz | x, y, z, w: a quaternion from the phone to east, north and up |
+
+- **Lying still:** after 30 seconds without a movement it keeps one sample a second, because the rest would say the same. Still means that no axis changed by more than 0.3 m/s². When the phone moves again, it keeps everything from 2 seconds before. A gap of more than about a second means that samples are missing.
+- **With the screen off:** some phones have sensors that wake the processor in time. On the others the app keeps it awake while the phone moves, which costs more battery, and the app says so under the switch. There the start of a movement can be missing if the phone's own detector notices it late.
+- **Sending:** on Wi-Fi, once an hour. Until then it waits on the phone, up to 1 GB.
+- **Size:** calculated from made-up signals, about 5 MB for an hour of walking, 2.6 MB for an hour in the pocket of someone who sits but keeps moving a little, and next to nothing lying still.
+- **The clock:** each device stamps its samples with its own, in Unix time. A Galaxy Watch [takes its time from the phone](https://www.samsung.com/us/support/answer/ANS10003362/) while they are connected, but how close the two stay isn't measured. To line them up exactly, compare the steps, which show in both.
+- **If it stops:** set the battery use of Bodystream to **Unrestricted** in Android's settings.
+- **Left out:** it doesn't know which pocket the phone is in, or whether it's in a bag or a hand. Use a label for that.
 
 ## Connect Claude to it
 
@@ -271,7 +290,7 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
 ## How it keeps data safe
 
 - **From other users:** every query takes the user from the login, never from the request. The database also refuses a block whose user doesn't own the device. `apps/api/test/api.test.ts` checks that one person can't see, change or upload into another's data.
-- **On the watch:** it holds a token that can only upload, for that watch only. **Remove** in the phone app ends it. The server keeps only its hash.
+- **On the watch, and on a phone that records its motion:** it holds a token that can only upload, for that device only. **Remove** in the phone app ends it. The server keeps only its hash.
 - **From apps:** an app signs in with OAuth, never with your password. Its token opens only `/mcp`, which only reads, and only your data. No app can register itself: the server accepts only those in `MCP_CLIENTS`, which is Claude unless you change it. `apps/api/test/mcp.test.ts` checks this.
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
 - **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.

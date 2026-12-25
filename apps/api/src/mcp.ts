@@ -183,7 +183,7 @@ export class Mcp {
       this.db
         .select({ name: device.name, live: device.live, liveAt: device.liveAt })
         .from(device)
-        .where(and(eq(device.userId, userId), isNull(device.revokedAt))),
+        .where(and(eq(device.userId, userId), eq(device.kind, 'watch'), isNull(device.revokedAt))),
       this.db
         .select({ name: label.name, count: sql<number>`count(*)::int` })
         .from(label)

@@ -32,6 +32,8 @@ const ALSO: [stream: string, label: string, perSecond?: number][] = [
   ['steps', 'Steps'],
   ['worn', 'On or off the wrist'],
   ['watch', 'Battery and screen'],
+  // Lying still it gives one a second, so this is how long the phone moved.
+  ['phone_accelerometer', 'This phone in motion', 50],
   ['room_noise', 'Noise in the room'],
   ['room_light', 'Light in the room'],
   ['room_air', 'Air in the room'],
