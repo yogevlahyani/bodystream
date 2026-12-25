@@ -31,6 +31,7 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       S3_ENDPOINT: http://localhost:9090
+      CHROME: google-chrome
       TURBO_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v5

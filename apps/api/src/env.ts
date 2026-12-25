@@ -8,6 +8,11 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   /** Needed to create an account. Leave it empty and nobody new can sign up. */
   SIGNUP_CODE: z.string().default(''),
+  /** Apps that may connect through MCP: the start of the address each publishes about itself. */
+  MCP_CLIENTS: z
+    .string()
+    .default('https://claude.ai/oauth/')
+    .transform((list) => list.split(',').flatMap((start) => start.trim() || [])),
   S3_ENDPOINT: z.url(),
   S3_REGION: z.string().default('auto'),
   S3_BUCKET: z.string().min(1),

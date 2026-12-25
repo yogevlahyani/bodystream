@@ -2,12 +2,16 @@ import { Controller, type DynamicModule, Get, Inject, Module } from '@nestjs/com
 import { sql } from 'drizzle-orm';
 import { ActivityController } from './activity.controller.js';
 import { AUTH, createAuth } from './auth.js';
+import { AveragesService } from './averages.service.js';
 import { BlocksController } from './blocks.controller.js';
 import { BlocksService } from './blocks.service.js';
+import { ConnectController } from './connect.controller.js';
+import { ConnectionsController } from './connections.controller.js';
 import { createDb, DB, type Db } from './db.js';
 import { DevicesController } from './devices.controller.js';
 import type { Env } from './env.js';
 import { LabelsController } from './labels.controller.js';
+import { Mcp } from './mcp.js';
 import { S3Storage, STORAGE, type Storage } from './storage.js';
 import { WatchController } from './watch.controller.js';
 
@@ -24,7 +28,11 @@ class HealthController {
 
 @Module({})
 export class AppModule {
-  static with(env: Env, storage: Storage = new S3Storage(env)): DynamicModule {
+  static with(
+    env: Env,
+    storage: Storage = new S3Storage(env),
+    fetchClientMetadata?: Parameters<typeof createAuth>[3],
+  ): DynamicModule {
     return {
       module: AppModule,
       controllers: [
@@ -34,12 +42,20 @@ export class AppModule {
         LabelsController,
         ActivityController,
         WatchController,
+        ConnectController,
+        ConnectionsController,
       ],
       providers: [
         BlocksService,
+        AveragesService,
+        Mcp,
         { provide: DB, useFactory: () => createDb(env.DATABASE_URL) },
         { provide: STORAGE, useValue: storage },
-        { provide: AUTH, inject: [DB], useFactory: (db: Db) => createAuth(env, db, storage) },
+        {
+          provide: AUTH,
+          inject: [DB],
+          useFactory: (db: Db) => createAuth(env, db, storage, fetchClientMetadata),
+        },
       ],
     };
   }

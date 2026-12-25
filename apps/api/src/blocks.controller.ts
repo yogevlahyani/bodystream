@@ -18,6 +18,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { BlocksService } from './blocks.service.js';
 import { type Caller, DeviceGuard, UserGuard, Who } from './guards.js';
+import { isTimeZone } from './time.js';
 import { ZodPipe } from './zod.pipe.js';
 
 const blockPath = z.object({
@@ -30,14 +31,6 @@ const listQuery = z.object({
   to: z.coerce.date().optional(),
   after: z.coerce.number().int().min(0).optional(),
 });
-const isTimeZone = (tz: string) => {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-};
 const daysQuery = z.object({
   tz: z.string().max(64).refine(isTimeZone, 'Unknown time zone').default('UTC'),
   limit: z.coerce.number().int().min(1).max(366).default(14),
