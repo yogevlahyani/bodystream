@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -66,12 +66,6 @@ async function openBrowser(command: string) {
     run,
     until: (expression: string) =>
       expect.poll(() => run(expression), { timeout: 10_000 }).toBeTruthy(),
-    picture: async (name: string) => {
-      const folder = process.env['PICTURES'];
-      if (!folder) return;
-      const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 50 });
-      await writeFile(join(folder, `${name}.jpg`), Buffer.from(String(data), 'base64'));
-    },
     close: async () => {
       socket.close();
       const gone = new Promise((resolve) => child.once('exit', resolve));
@@ -114,7 +108,6 @@ test.skipIf(!chrome)(
       await browser.until(
         `location.pathname === '/connect' && !document.getElementById('sign-in').hidden`,
       );
-      await browser.picture('sign-in');
       const signIn = (password: string) =>
         browser.run(`{
         const form = document.getElementById('sign-in');
@@ -129,7 +122,6 @@ test.skipIf(!chrome)(
       await browser.until(
         `location.pathname === '/connect/allow' && !document.getElementById('allow').disabled`,
       );
-      await browser.picture('allow');
       const text = await browser.run('document.body.innerText');
       expect(text).toContain('Test app (claude.ai) wants to read your data');
       expect(text).toContain('browser@example.com');
@@ -140,7 +132,6 @@ test.skipIf(!chrome)(
 
       await browser.open(`${origin}/connect`);
       await browser.until(`document.querySelector('#connections li') !== null`);
-      await browser.picture('connections');
       await browser.run(`document.querySelector('#connections li button').click()`);
       await browser.until(`document.querySelector('#connections ul').textContent === 'None.'`);
     } finally {
