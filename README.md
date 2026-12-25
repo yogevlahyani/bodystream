@@ -136,16 +136,22 @@ On Railway: a Postgres, a bucket and this repo in one project, with **Wait for C
 
 **Who can sign up:** only people who know `SIGNUP_CODE`. Change it at any time. Empty means nobody. Connecting an app needs an account and never makes one.
 
-### Set a new password
+### Forgotten passwords
 
-This runs inside the server's container, in a terminal. It asks for the email and the new password, and shows nothing while you type the password.
+**Forgot password?** in the phone app and on `/connect` mails a link that sets a new password. The server sends it through [Resend](https://resend.com), whose free plan is enough:
+
+1. In Resend, verify a domain of yours and leave click tracking off for it.
+2. Make an API key with **Sending access** for that domain.
+3. Give the server both variables: `RESEND_API_KEY`, and `MAIL_FROM` with a sender at that domain, like `Bodystream <bodystream@example.com>`.
+
+Without them everything else works, and **Forgot password?** says that this server can't send email. Whoever runs it can still set a password with this command, inside the server's container and in a terminal. It asks for the email and the new password, and shows nothing while you type the password.
 
 ```sh
 railway ssh -- node /app/dist/set-password.js                # on Railway, in the linked project
 docker exec -it YOUR-CONTAINER node /app/dist/set-password.js  # anywhere else
 ```
 
-It signs out every phone and browser of that account. Paired watches keep recording and uploading, and connected apps stay connected.
+Both ways sign out every phone and browser of that account. Paired watches keep recording and uploading, and connected apps stay connected.
 
 ## Release the phone app
 
@@ -220,7 +226,7 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
 - **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.
 - **Deleting an account** removes its files and rows.
-- **A forgotten password:** whoever runs the server sets a new one, because the server sends no mail. See [Set a new password](#set-a-new-password).
+- **A forgotten password:** the link goes only to the account's own email, works once and ends after an hour. The answer is the same whether the email has an account or not. An account gets at most 3 links an hour. See [Forgotten passwords](#forgotten-passwords).
 - **Blocks that wait on a watch** go to the account it is paired with at that moment. Upload before you hand the watch to someone else.
 
 ## License

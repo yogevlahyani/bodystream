@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { newUser, PASSWORD, startApp } from './helpers.js';
 
 /** The command that starts Chrome or Chromium. CI has one. */
@@ -135,6 +135,76 @@ test.skipIf(!chrome)(
       await browser.run(`document.querySelector('#connections li button').click()`);
       await browser.until(`document.querySelector('#connections ul').textContent === 'None.'`);
     } finally {
+      await browser.close();
+      await app.stop();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!chrome)(
+  'a person who forgot the password sets a new one, in a real browser',
+  async () => {
+    const port = await freePort();
+    const origin = `http://localhost:${port}`;
+    const app = await startApp({
+      PUBLIC_URL: origin,
+      RESEND_API_KEY: 'test-key',
+      MAIL_FROM: 'Bodystream <bodystream@example.com>',
+    });
+    await app.listen(port);
+    const browser = await openBrowser(chrome!);
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));
+    try {
+      await newUser(app, 'browser@example.com');
+      const text = (id: string) => browser.run(`document.getElementById('${id}').textContent`);
+      await browser.open(`${origin}/connect`);
+      await browser.until(
+        `location.pathname === '/connect' && !document.getElementById('sign-in').hidden`,
+      );
+      await browser.run(`{
+        document.getElementById('sign-in').email.value = 'browser@example.com';
+        document.getElementById('forgot').click();
+      }`);
+      await browser.until(`document.getElementById('sent').textContent.includes('on its way')`);
+      await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+      const mail = JSON.parse(String(fetched.mock.calls[0]![1]?.body)) as { text: string };
+      const link = /http\S+#\S+/.exec(mail.text)![0];
+
+      const set = (password: string, again: string) =>
+        browser.run(`{
+        const form = document.getElementById('reset');
+        form.password.value = ${JSON.stringify(password)};
+        form.again.value = ${JSON.stringify(again)};
+        form.querySelector('button').click();
+      }`);
+      await browser.open(link);
+      await browser.until(
+        `location.pathname === '/connect/reset' && document.getElementById('reset')?.onsubmit`,
+      );
+      await set('a brand new battery', 'a brand new batter');
+      await browser.until(
+        `document.getElementById('problem').textContent.includes('not the same')`,
+      );
+      await set('a brand new battery', 'a brand new battery');
+      await browser.until(`!document.getElementById('done').hidden`);
+      expect(await text('problem')).toBe('');
+
+      await browser.open('about:blank');
+      await browser.open(link);
+      await browser.until(
+        `location.pathname === '/connect/reset' && document.getElementById('reset')?.onsubmit`,
+      );
+      await set('another new battery', 'another new battery');
+      await browser.until(
+        `document.getElementById('problem').textContent.includes('already used')`,
+      );
+      await app.http
+        .post('/api/auth/sign-in/email')
+        .send({ email: 'browser@example.com', password: 'a brand new battery' })
+        .expect(200);
+    } finally {
+      fetched.mockRestore();
       await browser.close();
       await app.stop();
     }

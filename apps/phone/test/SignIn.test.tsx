@@ -42,6 +42,36 @@ test('says when the server is out of reach, and lets you try again', async () =>
   expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
 });
 
+test('asks the server for a link when the password is forgotten', async () => {
+  fetched.mockImplementation(async () => Response.json({ status: true }));
+  const user = userEvent.setup();
+  await render(<SignIn />);
+  await user.clear(screen.getByLabelText('Server address'));
+  const forgot = screen.getByRole('button', { name: 'Forgot password?' });
+  await user.press(forgot);
+  expect(await screen.findByText('Type the server address and your email first')).toBeTruthy();
+  expect(fetched).not.toHaveBeenCalled();
+
+  await user.type(screen.getByLabelText('Server address'), 'three.example.com');
+  await user.type(screen.getByLabelText('Email'), ' me@example.com ');
+  await user.press(forgot);
+  expect(await screen.findByText(/a link to set a new password is on its way/)).toBeTruthy();
+  const [url, init] = fetched.mock.calls[0]!;
+  expect(String(url)).toBe('https://three.example.com/api/auth/request-password-reset');
+  expect(JSON.parse(String(init?.body))).toEqual({ email: 'me@example.com' });
+});
+
+test('says when a server sends no mail', async () => {
+  const message = "This server isn't set up to send email.";
+  fetched.mockImplementation(async () => Response.json({ message }, { status: 400 }));
+  const user = userEvent.setup();
+  await render(<SignIn />);
+  await user.type(screen.getByLabelText('Email'), 'me@example.com');
+  await user.press(screen.getByRole('button', { name: 'Forgot password?' }));
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.queryByText(/on its way/)).toBeNull();
+});
+
 test('a new server never gets the login of the old one', async () => {
   setServer('one.example.com');
   SecureStore.setItem('bodystream_cookie', '{"better-auth.session_token":{"value":"secret"}}');

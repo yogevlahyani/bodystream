@@ -9,27 +9,48 @@ export function SignIn() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState('');
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function submit() {
+  /** Asks the server that is typed above, and says whether that worked. */
+  async function ask(
+    question: () => Promise<{ error: { message?: string; status: number } | null }>,
+  ) {
     setBusy(true);
     setProblem('');
-    const person = { email: email.trim(), password };
+    setSent(false);
+    let worked = false;
     try {
       setServer(address);
       setAddress(getServer());
-      // On success the session changes, and App shows the home screen.
-      const { error } = isNew
-        ? await auth.signUp.email(
-            { ...person, name: person.email },
-            { headers: { 'x-signup-code': code.trim() } },
-          )
-        : await auth.signIn.email(person);
+      const { error } = await question();
       if (error) setProblem(error.message || `The server answered ${error.status}`);
+      worked = !error;
     } catch {
       setProblem("Can't reach that server");
     }
     setBusy(false);
+    return worked;
+  }
+
+  // On success the session changes, and App shows the home screen.
+  const submit = () =>
+    ask(() => {
+      const person = { email: email.trim(), password };
+      return isNew
+        ? auth.signUp.email(
+            { ...person, name: person.email },
+            { headers: { 'x-signup-code': code.trim() } },
+          )
+        : auth.signIn.email(person);
+    });
+
+  async function forgot() {
+    if (!address.trim() || !email.trim()) {
+      setProblem('Type the server address and your email first');
+      return;
+    }
+    setSent(await ask(() => auth.requestPasswordReset({ email: email.trim() })));
   }
 
   return (
@@ -65,6 +86,15 @@ export function SignIn() {
           onPress={submit}
           disabled={busy || !address.trim() || !email || !password}
         />
+        {!isNew && (
+          <Button kind="plain" label="Forgot password?" onPress={forgot} disabled={busy} />
+        )}
+        {sent && (
+          <Quiet>
+            If this email has an account, a link to set a new password is on its way. It works once,
+            for an hour.
+          </Quiet>
+        )}
       </Card>
       <Button
         kind="plain"
@@ -72,6 +102,7 @@ export function SignIn() {
         onPress={() => {
           setIsNew(!isNew);
           setProblem('');
+          setSent(false);
         }}
       />
     </Screen>

@@ -1,8 +1,10 @@
 import { Controller, Get, Header } from '@nestjs/common';
+import { MAX_PASSWORD, MIN_PASSWORD } from './auth.js';
 
 /**
  * The pages a person sees while an app connects: sign in, then allow. better-auth sends them here
  * with the signed request in the address, and the script hands it back with every step.
+ * The link in the mail for a forgotten password opens a page here too.
  */
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="en">
@@ -26,6 +28,8 @@ const HOME = page(
   <label>Email <input name="email" type="email" autocomplete="username" required autofocus></label>
   <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
   <button>Sign in</button>
+  <button id="forgot" type="button" class="quiet">Forgot password?</button>
+  <p id="sent" role="status"></p>
 </form>
 <section id="connections" hidden>
   <p>These apps can read your data. Disconnecting works at once.</p>
@@ -48,6 +52,21 @@ const ALLOW = page(
 <p>It continues at <b id="where"></b>. You can disconnect it at any time on <a href="/connect" target="_blank">this server's page</a>.</p>
 <button id="allow" disabled>Allow</button>
 <button id="deny" class="quiet" disabled>Don't allow</button>`,
+);
+
+const NEW_PASSWORD = `type="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" maxlength="${MAX_PASSWORD}" required`;
+const RESET = page(
+  'Set a new password',
+  `<h1>Set a new password</h1>
+<form id="reset">
+  <label>New password, at least ${MIN_PASSWORD} characters <input name="password" ${NEW_PASSWORD} autofocus></label>
+  <label>The same again <input name="again" ${NEW_PASSWORD}></label>
+  <button>Set password</button>
+</form>
+<section id="done" hidden>
+  <p>Your new password is set. Every phone and browser was signed out, so sign in again with it, in the app or on <a href="/connect">this server's page</a>.</p>
+  <p>Your watches keep recording, and connected apps stay connected.</p>
+</section>`,
 );
 
 const STYLE = `:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }
@@ -81,6 +100,8 @@ async function call(method, path, body) {
   const answer = await response.json().catch(() => null);
   if (response.ok) return answer;
   if (response.status === 429) throw new Error('Too many tries. Wait a minute.');
+  if (answer?.code === 'INVALID_TOKEN')
+    throw new Error('This link was already used or is too old. Press "Forgot password?" where you sign in to get a new one.');
   throw new Error(answer?.message ?? answer?.error_description ?? 'That did not work. Go back to the app and connect again.');
 }
 
@@ -133,11 +154,26 @@ if ($('sign-in')) {
     if (request && answer?.url) location.assign(answer.url);
     else await home();
   });
+  $('forgot').onclick = attempt(async () => {
+    $('sent').textContent = '';
+    const { email } = $('sign-in');
+    if (!email.reportValidity()) return;
+    await call('POST', '/api/auth/request-password-reset', { email: email.value });
+    $('sent').textContent = 'If this email has an account, a link to set a new password is on its way. It works once, for an hour.';
+  });
   $('sign-out').onclick = attempt(async () => {
     await call('POST', '/api/auth/sign-out', {});
     await home();
   });
   await attempt(home)();
+} else if ($('reset')) {
+  $('reset').onsubmit = attempt(async () => {
+    const { password, again } = Object.fromEntries(new FormData($('reset')));
+    if (password !== again) throw new Error('Those are not the same.');
+    await call('POST', '/api/auth/reset-password', { newPassword: password, token: location.hash.slice(1) });
+    $('reset').hidden = true;
+    $('done').hidden = false;
+  });
 } else {
   await attempt(async () => {
     if (!request) throw new Error('Start in the app that you want to connect.');
@@ -175,6 +211,13 @@ export class ConnectController {
   @Header('Cache-Control', 'no-store')
   allow() {
     return ALLOW;
+  }
+
+  @Get('reset')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  reset() {
+    return RESET;
   }
 
   @Get('style.css')

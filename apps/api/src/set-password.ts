@@ -8,8 +8,8 @@ import { createDb, type Db } from './db.js';
 import { account, session, user } from './schema.js';
 
 /**
- * For whoever runs the server, because it sends no mail: sets a new password for an account and
- * ends its sign-ins. Watches and connected apps don't use the password, so they carry on.
+ * For whoever runs the server, when a reset by email isn't possible: sets a new password for an
+ * account and ends its sign-ins. Watches and connected apps don't use the password, so they carry on.
  */
 export async function setPassword(db: Db, email: string, password: string) {
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD)
