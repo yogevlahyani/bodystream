@@ -35,6 +35,8 @@ phone ── account, pairing, what arrived ────────────
 
 Status 0 is normal, except for `heart_rate`, where it is 1. A missing number is -2147483648, a missing decimal is NaN. Samsung explains the other status values in its [API reference](https://developer.samsung.com/health/sensor/api-reference/overview-summary.html).
 
+The streams from Android have gaps while the watch sleeps. On a Galaxy Watch Ultra worn for 14 hours, about half of `gyroscope`, `magnetometer` and `pressure` arrived, and all of what comes from Samsung. **Keep awake** in the watch app holds the processor on for them and costs battery.
+
 Samsung allows ECG, 100 Hz light and oxygen only for 30 seconds, one at a time, with the app on screen. Continuous readings during those 30 seconds may be off. Left out: body composition (needs your height, weight, age and sex), sweat loss, and skin conductance, which starts with the Watch8.
 
 This is for fitness and wellness only. It is not a medical device.

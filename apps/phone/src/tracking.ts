@@ -72,6 +72,13 @@ export async function getTracking(owner: string): Promise<Tracking> {
   return nothing(owner);
 }
 
+/** Ends the visit on the server, before the phone forgets it. */
+export async function endVisit() {
+  if (!read()?.here) return;
+  visit(null);
+  await sendActivity(read()!.waiting);
+}
+
 /** Turns everything off and forgets the places. For signing out. */
 export async function forgetTracking() {
   if (!read()) return;

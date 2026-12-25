@@ -343,6 +343,22 @@ describe('what the phone adds', () => {
     await app.http.delete('/v1/activity').set(user).expect(400);
   });
 
+  test('an open visit ends when the next one starts, for that person only', async () => {
+    const user = await newUser(app, 'visits@example.com');
+    const other = await newUser(app, 'visits2@example.com');
+    const post = (who: Record<string, string>, items: object[]) =>
+      app.http.post('/v1/activity').set(who).send({ items }).expect(204);
+    const places = async (who: Record<string, string>) =>
+      (await app.http.get('/v1/activity?kind=place').set(who).expect(200)).body.activity;
+
+    await post(user, [place]);
+    await post(other, [place]);
+    const again = { ...place, startsAt: at(54) };
+    await post(user, [again]);
+    expect(await places(user)).toEqual([{ ...place, endsAt: at(54) }, again]);
+    expect(await places(other)).toEqual([place]);
+  });
+
   test("another person's stays apart", async () => {
     const [ana, ben] = [
       await newUser(app, 'ana2@example.com'),

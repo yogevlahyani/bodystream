@@ -26,7 +26,7 @@ import {
 import { Labels } from './Labels';
 import { PhoneDay } from './PhoneDay';
 import { ThisPhone } from './ThisPhone';
-import { forgetTracking, sendTracking } from './tracking';
+import { endVisit, forgetTracking, sendTracking } from './tracking';
 import {
   Button,
   Card,
@@ -356,6 +356,7 @@ function Pair({ onPaired, onCancel }: { onPaired: () => Promise<void>; onCancel?
 }
 
 async function signOut() {
+  await endVisit().catch(() => undefined);
   await forgetTracking().catch(() => undefined);
   await auth.signOut();
 }
