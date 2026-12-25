@@ -65,6 +65,7 @@ async function start() {
     writeSets(next);
   };
   if (sets) light(sets);
+  if (small) shareTouch(scene);
   const models = new Map<string, Model>();
   let shape = source.shape;
 
@@ -127,7 +128,7 @@ async function start() {
   let next = 0;
   const frame = (time: number) => {
     next = requestAnimationFrame(frame);
-    if (small && time - last < SMALL_FRAME) return;
+    if (small && !scene.isTurning() && time - last < SMALL_FRAME) return;
     const now = Date.now();
     // More than one watch: the one that said something last.
     const samples = [...watches.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -148,6 +149,26 @@ async function start() {
     next = requestAnimationFrame(frame);
   };
   run();
+}
+
+/**
+ * On the app's main page, a finger that lands on the body turns and tilts it, and one that lands
+ * beside it scrolls the page. Where it lands decides for the whole touch.
+ */
+function shareTouch(scene: ReturnType<typeof makeScene>) {
+  let turns = false;
+  canvas.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.isPrimary) turns = scene.isAt(event.offsetX, event.offsetY);
+      if (!turns) event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
+  // Android lets the page around this one scroll, unless the touch is taken right here.
+  canvas.addEventListener('touchstart', (event) => turns && event.preventDefault(), {
+    passive: false,
+  });
 }
 
 const NOTHING = {

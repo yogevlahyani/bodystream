@@ -39,8 +39,16 @@ const subscribe = (take: (sent: typeof message) => void) => {
   return () => void (send = () => undefined);
 };
 
+const onTouch = jest.fn();
 const body = (live: api.Live[] = [], on = true) => (
-  <Body owner="ann@example.com" live={live} subscribe={subscribe as never} on={on} changes={0} />
+  <Body
+    owner="ann@example.com"
+    live={live}
+    subscribe={subscribe as never}
+    on={on}
+    changes={0}
+    onTouch={onTouch}
+  />
 );
 const open = (live?: api.Live[]) => render(body(live));
 
@@ -53,6 +61,17 @@ test('gives the page the shape and the live samples, and never the login', async
   expect(said()).toEqual([{ type: 'shape', shape }]);
   await act(async () => send(message));
   expect(said().at(-1)).toEqual({ type: 'live', message });
+});
+
+test('says when a finger is on the small one, until the last finger is gone', async () => {
+  await open();
+  const small = screen.getByTestId('body').props;
+  small['onTouchStart']();
+  expect(onTouch).toHaveBeenLastCalledWith(true);
+  small['onTouchEnd']({ nativeEvent: { touches: [{}] } });
+  expect(onTouch).toHaveBeenCalledTimes(1);
+  small['onTouchEnd']({ nativeEvent: { touches: [] } });
+  expect(onTouch).toHaveBeenLastCalledWith(false);
 });
 
 test('takes the weight from SparkyFitness, and shows the last one if it fails', async () => {

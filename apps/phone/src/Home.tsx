@@ -45,6 +45,7 @@ export function Home({ email }: { email: string }) {
   /** How often somebody left the settings. */
   const [settled, setSettled] = useState(0);
   const [bodyShown, setBodyShown] = useState(true);
+  const [bodyTouched, setBodyTouched] = useState(false);
   const [problem, setProblem] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -132,7 +133,10 @@ export function Home({ email }: { email: string }) {
     await load(true);
     setRefreshing(false);
   };
-  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={refresh} />;
+  // Pulling the body down tilts it, and must not load the page again.
+  const refreshControl = (
+    <RefreshControl refreshing={refreshing} onRefresh={refresh} enabled={!bodyTouched} />
+  );
 
   // The watch itself says what is wrong, or the heart rate has started to come in.
   const explained = live.some(({ problem, values }) => problem || values['heart_rate']);
@@ -180,6 +184,7 @@ export function Home({ email }: { email: string }) {
               on={now}
               bodyOn={bodyShown}
               changes={settled}
+              onTouchBody={setBodyTouched}
             />
           )}
           {devices && devices.length > 0 && devices.every(({ lastSeenAt }) => !lastSeenAt) && (

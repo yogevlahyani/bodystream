@@ -27,12 +27,15 @@ interface Props {
 export function Body({
   on,
   changes,
+  onTouch,
   ...props
 }: Props & {
   /** False while nobody can see it. */
   on: boolean;
   /** Goes up when the shape may have changed elsewhere. */
   changes: number;
+  /** True while a finger is on it. */
+  onTouch: (touched: boolean) => void;
 }) {
   const [open, setOpen] = useState<'look' | 'edit'>();
   /** And here, when it may have changed on the whole screen. */
@@ -43,7 +46,13 @@ export function Body({
   };
   return (
     <>
-      <View style={styles.small}>
+      <View
+        testID="body"
+        style={styles.small}
+        onTouchStart={() => onTouch(true)}
+        onTouchEnd={({ nativeEvent }) => nativeEvent.touches.length === 0 && onTouch(false)}
+        onTouchCancel={() => onTouch(false)}
+      >
         <BodyPage
           {...props}
           query="?small"

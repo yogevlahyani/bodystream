@@ -142,6 +142,21 @@ test.skipIf(!chrome)(
       expect(await browser.run(text('state'))).toMatch(/^Waiting/);
       await browser.run(`window.say({ type: 'pause', paused: false })`);
       await browser.until(`${text('bpm')} === '73'`);
+      // A finger on the body tilts it. One beside it is for the page around this one.
+      const line = `document.querySelector('#lines path').getAttribute('d')`;
+      await browser.run(`{
+        window.taken = [];
+        const body = document.getElementById('body');
+        body.addEventListener('touchstart', (event) => taken.push(event.defaultPrevented));
+      }`);
+      const before = await browser.run(line);
+      expect(before).toMatch(/^M/);
+      await browser.drag([12, 400], [40, 250]);
+      await new Promise((done) => setTimeout(done, 300));
+      expect(await browser.run(line)).toBe(before);
+      await browser.drag([195, 300], [195, 220]);
+      await browser.until(`${line} !== '${before}'`);
+      expect(await browser.run(`taken.join()`)).toBe('false,true');
       const lighter = { ...shape, weight: 75 };
       await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape: lighter })})`);
       await browser.until(`${text('measures')} === '180 cm · 75 kg · 15% fat'`);

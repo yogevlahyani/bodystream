@@ -269,6 +269,9 @@ const LOOK: Record<string, { color: number; opacity: number }> = {
 const squeeze = (t: number, start: number, length: number) =>
   t > start && t < start + length ? Math.sin(((t - start) / length) * Math.PI) ** 2 : 0;
 
+/** How far from the body a finger may land, in pixels, and still be on it. */
+const FINGER = 24;
+
 export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const scene = new THREE.Scene();
@@ -526,7 +529,16 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     camera.position.copy(going.target).addScaledVector(away, going.distance);
     going = undefined;
   }
-  controls.addEventListener('start', () => (going = undefined));
+  let held = false;
+  let letGoAt = -Infinity;
+  controls.addEventListener('start', () => {
+    going = undefined;
+    held = true;
+  });
+  controls.addEventListener('end', () => {
+    held = false;
+    letGoAt = performance.now();
+  });
 
   function anchor(name: 'heart' | 'wrist') {
     if (name === 'wrist') return bent(rest.at);
@@ -620,6 +632,25 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.setViewOffset(width, height, 0, -top / 2, width, height);
+    },
+    /** While a finger turns it, and until it has come to rest. */
+    isTurning: () => held || performance.now() - letGoAt < 1_000,
+    /** Whether a finger at this place of the canvas, in pixels, is on the body or right beside it. */
+    isAt(x: number, y: number) {
+      const places = skin.getAttribute('position');
+      if (!places) return false;
+      const forearm = skin.getAttribute('forearm');
+      const { clientWidth, clientHeight } = canvas;
+      const at = new THREE.Vector3();
+      camera.updateMatrixWorld();
+      for (let i = 0; i < places.count; i++) {
+        at.fromBufferAttribute(places, i);
+        if (forearm.getX(i) * shared.uSide.value > 0.5) at.copy(bent(at));
+        at.project(camera);
+        const [dx, dy] = [(at.x + 1) * clientWidth, (1 - at.y) * clientHeight];
+        if (Math.hypot(dx / 2 - x, dy / 2 - y) < FINGER) return true;
+      }
+      return false;
     },
     /** Where a part is on the screen, in pixels, or null if it is outside. */
     where(name: 'heart' | 'wrist') {
