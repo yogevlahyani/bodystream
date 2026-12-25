@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { ActivityController } from './activity.controller.js';
 import { AUTH, createAuth } from './auth.js';
 import { AveragesService } from './averages.service.js';
+import { BodyController, BodyPageController } from './body.controller.js';
 import { BlocksController } from './blocks.controller.js';
 import { BlocksService } from './blocks.service.js';
 import { ConnectController } from './connect.controller.js';
@@ -43,6 +44,8 @@ export class AppModule {
         LabelsController,
         ActivityController,
         WatchController,
+        BodyController,
+        BodyPageController,
         ConnectController,
         ConnectionsController,
       ],

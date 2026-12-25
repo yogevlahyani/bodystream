@@ -1,0 +1,251 @@
+import { type LiveMessage, Samples } from '@bodystream/live';
+import { DEMO_SHAPE } from './demo.js';
+import { makeScene, readOrgans } from './scene.js';
+import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
+import { Reader, type Values } from './signals.js';
+import { openSource, type Shape } from './source.js';
+
+const $ = <T extends Element = HTMLElement>(id: string) =>
+  document.getElementById(id) as unknown as T;
+
+/** After this long without a sample, nothing is shown as live. */
+const LIVE_MILLIS = 8_000;
+
+const watches = new Map<string, Samples>();
+function take(message: LiveMessage) {
+  let samples = watches.get(message.watch);
+  if (!samples) watches.set(message.watch, (samples = new Samples()));
+  samples.add(message);
+}
+
+const file = async (name: string) => {
+  const response = await fetch(name);
+  if (!response.ok) throw new Error(`The server answered ${response.status}`);
+  return response.arrayBuffer();
+};
+
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = $<HTMLCanvasElement>('body');
+
+async function start() {
+  const [source, organs] = await Promise.all([
+    openSource(take),
+    file('organs.bin').then(readOrgans),
+  ]);
+  const scene = makeScene(canvas, organs, still);
+  const models = new Map<string, Model>();
+  let shape = source.shape;
+
+  async function show(next: Shape, fresh = false) {
+    const kind = next.gender === 'female' ? 'female' : 'male';
+    let model = models.get(kind);
+    if (!model) models.set(kind, (model = readModel(await file(`${kind}.bin`))));
+    const body = makeBody(model, next);
+    scene.setSide(next.wrist);
+    scene.setBody(body, model);
+    if (fresh) scene.look('all', true);
+    if (!shape) {
+      $('measures').textContent = 'An invented body. Set your shape';
+      return;
+    }
+    const fat = `${body.bodyFat.toFixed(0)}% fat${next.bodyFat === null ? ', calculated' : ''}`;
+    $('measures').textContent =
+      `${next.height} cm · ${next.weight} kg · ${fat}${body.exact ? '' : ' · nearest body'}`;
+  }
+
+  const resize = () => scene.resize(canvas.clientWidth, canvas.clientHeight, 64);
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  await show(shape ?? DEMO_SHAPE, true);
+
+  let looking: 'heart' | 'wrist' | undefined;
+  for (const name of ['heart', 'wrist'] as const)
+    $(name).onclick = () => {
+      looking = looking === name ? undefined : name;
+      scene.look(looking ?? 'all');
+    };
+  for (const button of document.querySelectorAll<HTMLElement>('#look button'))
+    button.onclick = () => {
+      for (const other of document.querySelectorAll('#look button'))
+        other.setAttribute('aria-checked', String(other === button));
+      scene.setInside(button.dataset['inside'] === 'yes');
+    };
+
+  form(
+    () => shape,
+    async (next) => {
+      await source.save(next);
+      shape = next;
+      await show(next);
+    },
+  );
+
+  const reader = new Reader(() => shape?.wrist ?? 'left');
+  let last = performance.now();
+  let writtenAt = 0;
+  requestAnimationFrame(function frame(time) {
+    requestAnimationFrame(frame);
+    const now = Date.now();
+    // More than one watch: the one that said something last.
+    const samples = [...watches.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    const live = samples !== undefined && now - samples.updatedAt < LIVE_MILLIS;
+    const { signals, values, wave } = live ? reader.read(samples, now) : NOTHING;
+    scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals);
+    last = time;
+    tags(scene, values);
+    drawWave(wave);
+    if (time - writtenAt < 250) return;
+    writtenAt = time;
+    write(values, !samples ? 'waiting' : !live ? 'stopped' : source.madeUp ? 'madeUp' : 'live');
+  });
+}
+
+const NOTHING = {
+  signals: { beats: [], wave: null, skin: null, movement: null, lift: null, light: null },
+  values: {
+    bpm: null,
+    skin: null,
+    movement: null,
+    forearm: null,
+    rotation: null,
+    light: null,
+    pressure: null,
+  } satisfies Values,
+  wave: [] as (number | null)[],
+};
+
+/** The two values that belong to a place on the body, each with a line to it. */
+function tags(scene: ReturnType<typeof makeScene>, { bpm, skin }: Values) {
+  const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+  let lines = '';
+  for (const [name, on, x, y] of [
+    ['heart', bpm !== null, 12, 0.13],
+    ['wrist', skin !== null, -12, 0.13],
+  ] as const) {
+    const tag = $(name);
+    tag.hidden = !on;
+    if (!on) continue;
+    const left = x > 0 ? x : width + x - tag.offsetWidth;
+    const top = Math.max(66, height * y);
+    tag.style.transform = `translate(${left}px, ${top}px)`;
+    const to = scene.where(name);
+    if (!to) continue;
+    const from = { x: left + tag.offsetWidth / 2, y: top + tag.offsetHeight };
+    const turn = Math.max(from.y + 12, Math.min(to.y, from.y + (to.y - from.y) * 0.5));
+    const at = [from.x, from.y, turn, to.x, to.y].map((n) => n.toFixed(1));
+    lines += `<path d="M${at[0]} ${at[1]}V${at[2]}L${at[3]} ${at[4]}"/><circle cx="${at[3]}" cy="${at[4]}" r="3.5"/>`;
+  }
+  $('lines').innerHTML = lines;
+}
+
+function drawWave(line: (number | null)[]) {
+  const wave = $<HTMLCanvasElement>('wave');
+  const known = line.filter((value) => value !== null);
+  wave.hidden = known.length < 2;
+  if (wave.hidden) return;
+  const ratio = devicePixelRatio;
+  const [width, height] = [wave.clientWidth, wave.clientHeight];
+  if (wave.width !== Math.round(width * ratio)) wave.width = Math.round(width * ratio);
+  if (wave.height !== Math.round(height * ratio)) wave.height = Math.round(height * ratio);
+  const pen = wave.getContext('2d')!;
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.clearRect(0, 0, width, height);
+  const [low, high] = [Math.min(...known), Math.max(...known)];
+  const scale = (height - 6) / Math.max(200, high - low);
+  pen.strokeStyle = '#18a06a';
+  pen.lineWidth = 2;
+  pen.lineJoin = 'round';
+  pen.beginPath();
+  let down = false;
+  line.forEach((value, i) => {
+    if (value === null) return void (down = false);
+    const x = (i / (line.length - 1)) * width;
+    const y = height / 2 - (value - (low + high) / 2) * scale;
+    if (down) pen.lineTo(x, y);
+    else pen.moveTo(x, y);
+    down = true;
+  });
+  pen.stroke();
+}
+
+const STATES = {
+  waiting: 'Waiting for your watch. It has to be recording.',
+  stopped: 'The watch stopped sending',
+  madeUp: 'Made-up values, to show how it looks',
+  live: 'Measured by your watch now',
+};
+
+function write(values: Values, now: keyof typeof STATES) {
+  const state = $('state');
+  state.className = now;
+  if (state.textContent !== STATES[now]) state.textContent = STATES[now];
+  $('bpm').textContent = String(values.bpm ?? '');
+  $('warmth').textContent = values.skin === null ? '' : `${values.skin.toFixed(1)} °C`;
+  const rows = [
+    ['Movement', values.movement === null ? null : `${values.movement.toFixed(2)} g`],
+    ['Forearm', values.forearm === null ? null : `${values.forearm}°`],
+    ['Rotation', values.rotation === null ? null : `${values.rotation} °/s`],
+    ['Light', values.light === null ? null : `${values.light} lux`],
+    ['Air', values.pressure === null ? null : `${values.pressure} hPa`],
+  ].filter(([, value]) => value !== null);
+  $('values').replaceChildren(
+    ...rows.map(([label, value]) => {
+      const row = document.createElement('div');
+      const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
+      [dt.textContent, dd.textContent] = [label!, value!];
+      row.append(dt, dd);
+      return row;
+    }),
+  );
+}
+
+function form(current: () => Shape | null, save: (shape: Shape) => Promise<void>) {
+  const dialog = $<HTMLDialogElement>('edit');
+  const fields = dialog.querySelector('form')!;
+  const field = (name: string) => fields.elements.namedItem(name) as HTMLInputElement;
+  const typed = () => {
+    const values = Object.fromEntries(new FormData(fields)) as Record<keyof Shape, string>;
+    return {
+      gender: values.gender as Shape['gender'],
+      wrist: values.wrist as Shape['wrist'],
+      height: Number(values.height),
+      weight: Number(values.weight),
+      age: Number(values.age),
+      bodyFat: values.bodyFat === '' ? null : Number(values.bodyFat),
+    };
+  };
+  const estimate = () => {
+    const { gender, height, weight, age } = typed();
+    field('bodyFat').placeholder =
+      gender && height && weight && age
+        ? `About ${estimateBodyFat({ gender, height, weight, age }).toFixed(0)}`
+        : 'Calculated';
+  };
+  fields.oninput = estimate;
+  $('shape').onclick = () => {
+    for (const [name, value] of Object.entries(current() ?? {}))
+      field(name).value = value === null ? '' : String(value);
+    $('problem').textContent = '';
+    estimate();
+    dialog.showModal();
+  };
+  $('cancel').onclick = () => dialog.close();
+  fields.onsubmit = async (event) => {
+    event.preventDefault();
+    const button = $<HTMLButtonElement>('save');
+    button.disabled = true;
+    try {
+      await save(typed());
+      dialog.close();
+    } catch (error) {
+      $('problem').textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+start().catch((error: unknown) => {
+  $('state').textContent =
+    `The body can't be shown. ${error instanceof Error ? error.message : String(error)}`;
+});

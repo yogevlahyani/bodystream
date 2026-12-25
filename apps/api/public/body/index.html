@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Body – Bodystream</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <canvas
+        id="body"
+        aria-label="A 3D body with what your watch measures. Drag to turn it."
+      ></canvas>
+      <svg id="lines" aria-hidden="true"></svg>
+      <div id="look" role="radiogroup" aria-label="How to show the body">
+        <button role="radio" aria-checked="true" data-inside="yes">Inside</button>
+        <button role="radio" aria-checked="false" data-inside="no">Skin</button>
+      </div>
+      <button class="tag" id="heart" hidden>
+        <b id="bpm"></b> <span id="heart-note">bpm</span>
+      </button>
+      <button class="tag" id="wrist" hidden><b id="warmth"></b> <span>skin</span></button>
+    </main>
+    <section id="card">
+      <p id="state" role="status">Loading the body</p>
+      <canvas id="wave" hidden aria-hidden="true"></canvas>
+      <dl id="values"></dl>
+      <p id="drawn">
+        Only drawn, not measured: the organs, the vessels, the breathing, and how fast the pulse
+        travels.
+      </p>
+      <button id="shape"><span id="measures">Set your shape</span> <span>Edit</span></button>
+    </section>
+    <dialog id="edit" aria-labelledby="edit-title">
+      <form method="dialog">
+        <h1 id="edit-title">Your shape</h1>
+        <fieldset>
+          <legend>Gender</legend>
+          <label><input type="radio" name="gender" value="male" required /> Male</label>
+          <label><input type="radio" name="gender" value="female" /> Female</label>
+          <label><input type="radio" name="gender" value="other" /> Other</label>
+        </fieldset>
+        <div class="pair">
+          <label
+            >Height, cm
+            <input
+              name="height"
+              type="number"
+              inputmode="decimal"
+              min="130"
+              max="230"
+              step="0.1"
+              required
+          /></label>
+          <label
+            >Weight, kg
+            <input
+              name="weight"
+              type="number"
+              inputmode="decimal"
+              min="30"
+              max="250"
+              step="0.1"
+              required
+          /></label>
+          <label
+            >Age
+            <input
+              name="age"
+              type="number"
+              inputmode="numeric"
+              min="18"
+              max="110"
+              step="1"
+              required
+          /></label>
+          <label
+            >Body fat, %
+            <input
+              name="bodyFat"
+              type="number"
+              inputmode="decimal"
+              min="3"
+              max="60"
+              step="0.1"
+              placeholder="Calculated"
+          /></label>
+        </div>
+        <p class="hint">
+          Leave body fat empty and it's calculated from the rest, give or take 4 points. For someone
+          very muscular it comes out too high.
+        </p>
+        <fieldset>
+          <legend>The watch is on the</legend>
+          <label><input type="radio" name="wrist" value="left" required /> Left wrist</label>
+          <label><input type="radio" name="wrist" value="right" /> Right wrist</label>
+        </fieldset>
+        <p id="problem" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="cancel" class="quiet">Cancel</button>
+          <button id="save">Save</button>
+        </div>
+        <p class="credits">
+          Body:
+          <a href="https://static.makehumancommunity.org" target="_blank" rel="noreferrer"
+            >MakeHuman</a
+          >, CC0. Organs:
+          <a href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noreferrer"
+            >HuBMAP's 3D reference organs</a
+          >,
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer"
+            >CC BY 4.0</a
+          >, simplified and fitted.
+        </p>
+      </form>
+    </dialog>
+    <script type="module" src="page.js"></script>
+  </body>
+</html>

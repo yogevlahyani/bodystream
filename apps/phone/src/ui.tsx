@@ -43,6 +43,11 @@ export function Screen({
   );
 }
 
+/** A screen that fills itself, for something that scrolls or turns on its own. */
+export const FullScreen = ({ children }: PropsWithChildren) => (
+  <SafeAreaView style={styles.screen}>{children}</SafeAreaView>
+);
+
 export const Card = ({ children }: PropsWithChildren) => (
   <View style={styles.card}>{children}</View>
 );

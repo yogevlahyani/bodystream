@@ -103,15 +103,37 @@ export class Samples {
 
   /**
    * The line that belongs on the screen now: [points] values over the last [millis], evenly spaced and
-   * newest last. Null where there is no sample.
+   * newest last. Null where there is no sample. [until] is for streams that belong together.
    */
-  line(name: string, read: Read, millis: number, points: number, now = Date.now()) {
+  line(
+    name: string,
+    read: Read,
+    millis: number,
+    points: number,
+    now = Date.now(),
+    until?: number | null,
+  ) {
     const stream = this.streams.get(name);
     if (!stream) return [];
-    const end = stream.playhead(now);
+    const end = until ?? stream.playhead(now);
     return Array.from({ length: points }, (_, i) =>
       valueAt(stream.samples, read, end - (millis * (points - 1 - i)) / Math.max(1, points - 1)),
     );
+  }
+
+  /** One moment for streams that belong together: that of the one that comes in last. Null without any. */
+  moment(names: string[], now = Date.now()) {
+    const streams = names.flatMap((name) => this.streams.get(name) ?? []);
+    return streams.length > 0 ? Math.min(...streams.map((stream) => stream.playhead(now))) : null;
+  }
+
+  /** How long before [end] each of a stream's samples happened, newest first. */
+  ages(name: string, end: number) {
+    const samples = this.streams.get(name)?.samples ?? [];
+    return samples
+      .filter(([time]) => time <= end)
+      .map(([time]) => end - time)
+      .reverse();
   }
 
   /** The value that belongs on the screen now. */

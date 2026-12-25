@@ -1,0 +1,119 @@
+import { expect, test } from 'vitest';
+import { chrome, freePort, openBrowser } from './browser.js';
+import { newDevice, newUser, PASSWORD, startApp } from './helpers.js';
+
+const text = (id: string) => `document.getElementById('${id}').textContent`;
+const samples = (at: number) => ({
+  sentAt: at,
+  clock: 0,
+  streams: {
+    heart_rate: [[at, 73, 1]],
+    skin_temperature: [[at, 33.25, 29, 0]],
+    accelerometer: Array.from({ length: 5 }, (_, i) => [at - 160 + i * 40, 0, 0, 4_096]),
+  },
+});
+
+test.skipIf(!chrome)(
+  'the body takes the shape and shows what the watch sends, in a real browser',
+  async () => {
+    const port = await freePort();
+    const origin = `http://localhost:${port}`;
+    const app = await startApp({ PUBLIC_URL: origin });
+    await app.listen(port);
+    const browser = await openBrowser(chrome!);
+    let sending: ReturnType<typeof setInterval> | undefined;
+    try {
+      const user = await newUser(app, 'body@example.com');
+      const watch = await newDevice(app, user);
+      await browser.open(`${origin}/body/`);
+      await browser.until(`location.pathname === '/connect'`);
+      await browser.run(`fetch('/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '${JSON.stringify({ email: 'body@example.com', password: PASSWORD })}',
+      }).then(() => location.assign('/body/'))`);
+      await browser.until(
+        `location.pathname === '/body/' && ${text('state')}.startsWith('Waiting')`,
+      );
+      expect(await browser.run(text('measures'))).toContain('invented');
+      expect(await browser.run(`document.getElementById('heart').hidden`)).toBe(true);
+
+      await browser.run(`{
+        document.getElementById('shape').click();
+        const form = document.querySelector('form');
+        const typed = { gender: 'female', height: 165, weight: 60, age: 30, wrist: 'right' };
+        for (const [name, value] of Object.entries(typed)) form.elements[name].value = value;
+        document.getElementById('save').click();
+      }`);
+      await browser.until(`${text('measures')} === '165 cm · 60 kg · 28% fat, calculated'`);
+      expect((await app.http.get('/v1/body').set(user)).body.shape).toEqual({
+        gender: 'female',
+        height: 165,
+        weight: 60,
+        age: 30,
+        bodyFat: null,
+        wrist: 'right',
+      });
+
+      sending = setInterval(
+        () =>
+          void app.http
+            .post(`/v1/watch/${watch.id}/samples`)
+            .set('Authorization', `Bearer ${watch.token}`)
+            .send(samples(Date.now()))
+            .catch(() => undefined),
+        200,
+      );
+      await browser.until(`${text('bpm')} === '73' && ${text('warmth')} === '33.3 °C'`);
+      expect(await browser.run(text('state'))).toBe('Measured by your watch now');
+      await browser.until(
+        `${text('values')}.includes('0°Forearm') || ${text('values')}.includes('Forearm0°')`,
+      );
+
+      // Inside the phone app it asks the app, and not the server.
+      clearInterval(sending);
+      await browser.before(`
+        window.told = [];
+        window.ReactNativeWebView = { postMessage: (said) => window.told.push(JSON.parse(said)) };
+        window.say = (message) => window.postMessage(JSON.stringify(message), '*');
+      `);
+      await browser.open(`${origin}/body/?app`);
+      await browser.until(`location.search === '?app' && window.told?.[0]?.type === 'ready'`);
+      const shape = {
+        gender: 'other',
+        height: 180,
+        weight: 80,
+        bodyFat: 15,
+        age: 50,
+        wrist: 'left',
+      };
+      await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape })})`);
+      await browser.until(`${text('measures')} === '180 cm · 80 kg · 15% fat'`);
+      const message = { watch: 'w', ...samples(Date.now()) };
+      await browser.run(`window.say(${JSON.stringify({ type: 'live', message })})`);
+      await browser.until(`${text('bpm')} === '73'`);
+      await browser.run(
+        `document.getElementById('shape').click(), document.getElementById('save').click()`,
+      );
+      await browser.until(`window.told[1]?.type === 'save'`);
+      expect(await browser.run(`JSON.stringify(window.told[1].shape)`)).toBe(
+        JSON.stringify({
+          gender: 'other',
+          wrist: 'left',
+          height: 180,
+          weight: 80,
+          age: 50,
+          bodyFat: 15,
+        }),
+      );
+      await browser.run(`window.say({ type: 'saved', problem: 'No network' })`);
+      await browser.until(`${text('problem')} === 'No network'`);
+      await browser.run(`window.say({ type: 'saved', problem: null })`);
+    } finally {
+      clearInterval(sending);
+      await browser.close();
+      await app.stop();
+    }
+  },
+  90_000,
+);

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { openLive } from './api';
-import { type LiveMessage, Samples } from './samples';
+import { type LiveMessage, Samples } from '@bodystream/live';
 
 const RETRY_MILLIS = 2_000;
 /** The server gives a sign of life every 5 seconds. */
@@ -40,15 +40,23 @@ export function useLive(): Map<string, Samples> {
   const watches = useRef(new Map<string, Samples>());
   const [, setCount] = useState(0);
 
-  useEffect(() => {
-    const take = (message: LiveMessage) => {
+  useLiveMessages(
+    useCallback((message) => {
       const known = watches.current.get(message.watch);
       const samples = known ?? new Samples();
       samples.add(message);
       if (known) return;
       watches.current.set(message.watch, samples);
       setCount((count) => count + 1);
-    };
+    }, []),
+  );
+
+  return watches.current;
+}
+
+/** Keeps the connection open while the app is on screen. Each message goes to [take]. */
+export function useLiveMessages(take: (message: LiveMessage) => void) {
+  useEffect(() => {
     let open: AbortController | undefined;
     const start = async () => {
       const mine = (open = new AbortController());
@@ -74,7 +82,5 @@ export function useLive(): Map<string, Samples> {
       open?.abort();
       subscription.remove();
     };
-  }, []);
-
-  return watches.current;
+  }, [take]);
 }

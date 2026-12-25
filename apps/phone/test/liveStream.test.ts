@@ -1,6 +1,6 @@
 import * as api from '../src/api';
 import { readLive } from '../src/liveStream';
-import type { LiveMessage } from '../src/samples';
+import type { LiveMessage } from '@bodystream/live';
 
 jest.mock('../src/api');
 

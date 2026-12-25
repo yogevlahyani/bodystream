@@ -9,3 +9,7 @@ docker run --rm --network host --env-file /tmp/env api node dist/migrate.js
 docker run -d --name api --network host --env-file /tmp/env api
 curl --retry 30 --retry-delay 1 --retry-all-errors -fsS localhost:3000/health
 curl --retry 30 --retry-delay 1 --retry-all-errors -fsS localhost:9090 > /dev/null
+# What the 3D body loads has to be in the image too.
+for file in page.js live.js three.core.js female.bin organs.bin; do
+  curl -fsS "localhost:3000/body/$file" > /dev/null
+done

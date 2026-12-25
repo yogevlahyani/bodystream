@@ -9,6 +9,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   unique,
@@ -387,3 +388,21 @@ export const activity = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind, t.startsAt] })],
 );
+
+/** The shape of the body that the page at /body draws. */
+export const body = pgTable('body', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  gender: text('gender').$type<'female' | 'male' | 'other'>().notNull(),
+  /** Centimetres. */
+  height: real('height').notNull(),
+  /** Kilograms. */
+  weight: real('weight').notNull(),
+  /** Percent. Null if the person doesn't know it. */
+  bodyFat: real('body_fat'),
+  age: integer('age').notNull(),
+  /** Where the watch is. */
+  wrist: text('wrist').$type<'left' | 'right'>().notNull(),
+  updatedAt: time('updated_at').notNull().defaultNow(),
+});
