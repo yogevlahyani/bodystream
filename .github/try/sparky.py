@@ -26,7 +26,10 @@ def send():
         b={"sentAt":now,"clock":0,"streams":{"ppg":[[t,beat(t),0] for t in ts],"accelerometer":[[t,*move(t)] for t in ts],"heart_rate":[[now,64,1]],"skin_temperature":[[now,33.4,28.1,0]],"gyroscope":[[t,.1,.2,.05] for t in ts]}}
         try: call(f"/v1/watch/{dev['id']}/samples",b,dev["token"])
         except Exception as e: print("send",e)
-threading.Thread(target=report,daemon=True).start(); threading.Thread(target=send,daemon=True).start()
+def live():
+    threading.Thread(target=report,daemon=True).start()
+    threading.Thread(target=send,daemon=True).start()
+def names(): return [(n["text"] or n["content-desc"]) for n in nodes() if n["text"] or n["content-desc"]]
 
 import http.server
 seen=[]
@@ -49,7 +52,7 @@ def there(label):
     for _ in range(12):
         for n in nodes() or []:
             if re.fullmatch(label,n["text"]) or re.fullmatch(label,n["content-desc"]): return True
-        sh("input","swipe","540","1700","540","1100"); time.sleep(1)
+        sh("input","swipe","540","1500","540","1100","600"); time.sleep(1)
 there("Connect SparkyFitness"); shot("card"); tap("Connect SparkyFitness"); time.sleep(1)
 sh("input","swipe","540","1500","540","1100"); time.sleep(1)
 typ("Its address","http://10.0.2.2:4000"); hide(); typ("API key","short"); hide(); shot("form")
@@ -58,7 +61,7 @@ for _ in range(4): sh("input","swipe","540","1500","540","1450")
 tap("API key"); [sh("input","keyevent","67") for _ in range(6)]; sh("input","text","k"*64); hide()
 there("Connect"); tap("Connect"); time.sleep(3); shot("connected")
 print([(n["text"] or n["content-desc"]) for n in nodes()])
-for _ in range(5): sh("input","swipe","540","700","540","1900")
-there("Your body"); sh("input","swipe","540","1500","540","1200"); time.sleep(1); tap("Open"); time.sleep(20); shot("body")
+for _ in range(6): sh("input","swipe","540","700","540","1900")
+there("Open"); tap("Open"); time.sleep(20); shot("body")
 print("SEEN",seen); print("BODY",call("/v1/body",t=s)[0])
 print(sh("logcat","-d","-b","crash","-t","30").stdout[-1500:])
