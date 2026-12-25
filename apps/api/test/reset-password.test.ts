@@ -133,6 +133,19 @@ test('one account gets at most 3 links an hour', async () => {
   await reset(tokens()[2]!).expect(200);
 });
 
+test('a link that could not be sent does not count', async () => {
+  await newUser(app, 'retry@example.com');
+  resend.mockImplementation(async () => new Response('down', { status: 500 }));
+  for (const count of [1, 2, 3, 4]) {
+    await forgot('retry@example.com').expect(200);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(count));
+  }
+  resend.mockImplementation(async () => Response.json({ id: 'mail' }));
+  await forgot('retry@example.com').expect(200);
+  await sent(5);
+  await reset(tokens()[4]!).expect(200);
+});
+
 test('without a mail key the server runs, and says that it sends no mail', async () => {
   const missing: Record<string, string>[] = [
     {},

@@ -37,6 +37,7 @@ const MAX_RESET_LINKS = 3;
 
 async function mailResetLink(env: Env, db: Db, user: { id: string; email: string }, token: string) {
   const { verification } = schema;
+  const forget = () => db.delete(verification).where(eq(verification.identifier, RESET + token));
   const open = await db.$count(
     verification,
     and(
@@ -46,12 +47,12 @@ async function mailResetLink(env: Env, db: Db, user: { id: string; email: string
     ),
   );
   if (open > MAX_RESET_LINKS) {
-    await db.delete(verification).where(eq(verification.identifier, RESET + token));
+    await forget();
     return;
   }
   // Behind the #, the token stays out of the logs of every server on the way.
   const link = new URL(`/connect/reset#${token}`, env.PUBLIC_URL).href;
-  await sendMail(env, {
+  const mail = {
     to: user.email,
     subject: 'Set a new Bodystream password',
     text: `Someone asked for a new password for your Bodystream account on ${new URL(link).host}.
@@ -60,7 +61,14 @@ Set it here. The link works once, for an hour:
 ${link}
 
 If that wasn't you, ignore this email. Your password stays as it is.`,
-  });
+  };
+  try {
+    await sendMail(env, mail);
+  } catch (error) {
+    // A link that didn't go out doesn't count as one of the three.
+    await forget();
+    throw error;
+  }
 }
 
 export type Auth = ReturnType<typeof createAuth>;
