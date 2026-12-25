@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { deleteLabel, type Label, saveLabel } from './api';
 import { clock, dayOf, labelTime, parseClock } from './format';
-import { Button, Choices, Field, Group, Inside, Problem, Quiet, Row } from './ui';
+import { Button, Choices, Field, Group, Inside, Problem, Quiet, Row, Side } from './ui';
 
 /** Good enough for a name that only has to differ from the account's other labels. */
 const newId = () =>
@@ -39,7 +39,16 @@ export function Labels({
 
   return (
     <>
-      <Group>Labels</Group>
+      <Side
+        end={
+          open === 'new' ? null : (
+            <Button kind="plain" label="Add a label" onPress={() => setOpen('new')} />
+          )
+        }
+      >
+        <Group>Labels</Group>
+      </Side>
+      {open === 'new' && form()}
       {labels
         .filter(({ startsAt }) => dayOf(new Date(startsAt)) === day)
         .map((label) => (
@@ -52,11 +61,6 @@ export function Labels({
             {form(label)}
           </LabelRow>
         ))}
-      {open === 'new' ? (
-        form()
-      ) : (
-        <Button kind="plain" label="Add a label" onPress={() => setOpen('new')} />
-      )}
     </>
   );
 }

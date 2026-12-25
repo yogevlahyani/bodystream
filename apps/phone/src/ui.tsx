@@ -100,7 +100,7 @@ export const Problem = ({ children }: PropsWithChildren) =>
     </Text>
   ) : null;
 
-/** Without a value the row stays, so that a missing sensor doesn't go unnoticed. */
+/** `open` keeps room for the arrow, also in rows that can't open. Without a value the row stays, so that a missing sensor doesn't go unnoticed. */
 export function Row({
   label,
   value,
@@ -124,7 +124,9 @@ export function Row({
     >
       <Text style={[words, styles.rowLabel]}>{label}</Text>
       <Text style={[words, value !== null && styles.value]}>{value ?? 'Nothing'}</Text>
-      {onPress && <Text style={styles.arrow}>{open ? '⌃' : '⌄'}</Text>}
+      {open !== undefined && (
+        <Text style={[styles.arrow, open && styles.arrowOpen]}>{onPress && '›'}</Text>
+      )}
     </Pressable>
   );
 }
@@ -245,7 +247,8 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 28, fontWeight: '700', color: color.text },
   rowLabel: { flex: 1 },
-  arrow: { width: 22, textAlign: 'right', fontSize: 15, color: color.quiet },
+  arrow: { width: 20, marginLeft: 4, textAlign: 'center', fontSize: 20, color: color.quiet },
+  arrowOpen: { transform: [{ rotate: '90deg' }] },
   inside: { borderLeftWidth: 2, borderLeftColor: color.line, paddingLeft: 12, gap: 6 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {

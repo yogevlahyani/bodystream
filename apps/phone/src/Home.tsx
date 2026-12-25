@@ -47,7 +47,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 /** A watch that reported this recently shows its values as they are now. */
 const LIVE_SECONDS = 8;
 const LIVE_EVERY = 2_000;
-const REST_EVERY = 30_000;
+const REST_EVERY = 10_000;
 
 const active = (devices: Device[]) => devices.filter((device) => !device.revokedAt);
 
@@ -141,6 +141,8 @@ export function Home({ email }: { email: string }) {
 
   const paired = devices !== undefined && devices.length > 0;
   const latest = days?.[0];
+  // The watch itself says what is wrong, or the heart rate has started to come in.
+  const explained = live.some(({ problem, values }) => problem || values['heart_rate']);
   // The watch asks every few seconds whether it was let in, and only then is it in the list.
   const waitForWatch = async () => {
     const known = devices?.map((device) => device.id) ?? [];
@@ -182,7 +184,7 @@ export function Home({ email }: { email: string }) {
       {paired && days?.length === 0 && (
         <Quiet>No data yet. Press Record on the watch. It sends every half hour.</Quiet>
       )}
-      {latest && lacksBodySensors(latest) && !live.some(({ problem }) => problem) && (
+      {latest && lacksBodySensors(latest) && !explained && (
         <Notice>
           Only movement sensors came through. Heart, light, skin temperature, ECG and oxygen need
           Samsung's developer mode on the watch. Press Record there and see what it says.
