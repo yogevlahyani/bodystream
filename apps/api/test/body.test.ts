@@ -26,9 +26,13 @@ test('keeps the shape of a body, for that person only', async () => {
   expect((await app.http.get('/v1/body').set(ann).expect(200)).body).toEqual({ shape: null });
 
   await app.http.put('/v1/body').set(ann).send(shape).expect(204);
-  const changed = { ...shape, weight: 67.4, bodyFat: 21.5 };
+  // Without an answer, the watch is worn as most are.
+  expect((await app.http.get('/v1/body').set(ann)).body.shape.crown).toBe('elbow');
+  const changed = { ...shape, weight: 67.4, bodyFat: 21.5, crown: 'hand' };
   await app.http.put('/v1/body').set(ann).send(changed).expect(204);
   expect((await app.http.get('/v1/body').set(ann)).body).toEqual({ shape: changed });
+  await app.http.put('/v1/body').set(ann).send(shape).expect(204);
+  expect((await app.http.get('/v1/body').set(ann)).body.shape.crown).toBe('hand');
   expect((await app.http.get('/v1/body').set(bob)).body).toEqual({ shape: null });
 });
 
@@ -44,6 +48,7 @@ test.each([{ height: 17 }, { weight: 900 }, { age: 12 }, { gender: 'x' }, { body
 );
 
 test('serves the page and all it loads, without a login', async () => {
+  await app.http.get('/body/moving/').expect(302).expect('Location', '/body/');
   await app.http.get('/body?demo').expect(301).expect('Location', '/body/?demo');
   const page = await app.http.get('/body/').expect(200).expect('Content-Type', /html/);
   const map = /<script type="importmap">(.+)<\/script>/.exec(page.text)![1]!;
@@ -70,7 +75,14 @@ test('serves the page and all it loads, without a login', async () => {
   expect(missing).toEqual([]);
   expect([...seen]).toContain(`${base}three.core.js`);
   expect([...seen]).toContain(`${base}demo.js`);
-  for (const file of ['female.bin', 'male.bin', 'organs.bin'])
+  for (const file of [
+    'female.bin',
+    'male.bin',
+    'organs.bin',
+    'pose.bin',
+    'skin.bin',
+    'sample.json',
+  ])
     await app.http.get(base + file).expect(200);
   // Nobody may keep a file under the address of another version.
   await app.http.get('/body/0123456789abcdef/page.js').expect('Cache-Control', 'no-store');

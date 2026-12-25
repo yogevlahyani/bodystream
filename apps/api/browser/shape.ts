@@ -27,8 +27,6 @@ export interface Model {
   shapes: Map<string, { scale: number; steps: Int16Array }>;
   /** Litres and percent of body fat of each of the nine. */
   corners: { name: string | null; litres: number; fat: number }[];
-  /** How much each vertex belongs to a forearm, -127 to 127. Left is above zero. */
-  forearm: Int8Array;
   /** How much it belongs to an arm, 0 to 127. */
   arm: Int8Array;
 }
@@ -70,7 +68,7 @@ export function readModel(file: ArrayBuffer): Model {
       litres,
       fat,
     })),
-    forearm: new Int8Array(file, at, head.vertices),
+    // Before it come the forearms, which `skin.bin` knows better.
     arm: new Int8Array(file, at + head.vertices, head.vertices),
   };
 }

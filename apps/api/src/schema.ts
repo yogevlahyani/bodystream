@@ -408,5 +408,7 @@ export const body = pgTable('body', {
   age: integer('age').notNull(),
   /** Where the watch is. */
   wrist: text('wrist').$type<'left' | 'right'>().notNull(),
+  /** Where its side with the buttons points. */
+  crown: text('crown').$type<'hand' | 'elbow'>().notNull(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 });

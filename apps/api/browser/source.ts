@@ -1,13 +1,11 @@
 import type { LiveMessage } from '@bodystream/live';
 import { demo, DEMO_SETS, DEMO_SHAPE } from './demo.js';
 import type { Sets } from './muscles.js';
+import type { Worn } from './pose.js';
 import type { Measures } from './shape.js';
 import type { Area } from './touch.js';
 
-export interface Shape extends Measures {
-  /** Where the watch is. */
-  wrist: 'left' | 'right';
-}
+export type Shape = Measures & Worn;
 
 export interface Source {
   /** Null if the person hasn't said it yet. */
@@ -54,12 +52,12 @@ export interface Page {
 }
 
 /** From the app that shows this page, from this browser's own login, or made up. */
-export function openSource(page: Page): Promise<Source> {
+export async function openSource(page: Page): Promise<Source> {
   const { take, train } = page;
   if (new URLSearchParams(location.search).has('demo')) {
-    demo(take);
+    await demo(take);
     train(DEMO_SETS);
-    return Promise.resolve({ shape: DEMO_SHAPE, save: () => Promise.resolve(), madeUp: true });
+    return { shape: DEMO_SHAPE, save: () => Promise.resolve(), madeUp: true };
   }
   const app = (window as { ReactNativeWebView?: App }).ReactNativeWebView;
   return app ? fromApp(app, page) : fromServer(take);

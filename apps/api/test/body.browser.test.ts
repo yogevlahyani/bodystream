@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { chrome, freePort, openBrowser } from './browser.js';
 import { newDevice, newUser, PASSWORD, startApp } from './helpers.js';
 
+const sample = JSON.parse(
+  readFileSync(new URL('../public/body/sample.json', import.meta.url), 'utf8'),
+) as number[][];
 const text = (id: string) => `document.getElementById('${id}').textContent`;
 const samples = (at: number) => ({
   sentAt: at,
@@ -41,8 +45,9 @@ test.skipIf(!chrome)(
       await browser.run(`{
         document.getElementById('shape').click();
         const form = document.querySelector('form');
-        const typed = { gender: 'female', height: 165, weight: 60, age: 30, wrist: 'right' };
+        const typed = { gender: 'female', height: 165, weight: 60, age: 30 };
         for (const [name, value] of Object.entries(typed)) form.elements[name].value = value;
+        document.querySelector('[name=wrist][value=right]').click();
         document.getElementById('save').click();
       }`);
       await browser.until(`${text('measures')} === '165 cm · 60 kg · 28% fat, calculated'`);
@@ -53,22 +58,53 @@ test.skipIf(!chrome)(
         age: 30,
         bodyFat: null,
         wrist: 'right',
+        // Chosen with the wrist, as most people wear it there.
+        crown: 'elbow',
       });
 
-      sending = setInterval(
-        () =>
-          void app.http
-            .post(`/v1/watch/${watch.id}/samples`)
-            .set('Authorization', `Bearer ${watch.token}`)
-            .send(samples(Date.now()))
-            .catch(() => undefined),
-        200,
-      );
+      const send = (message: object) =>
+        void app.http
+          .post(`/v1/watch/${watch.id}/samples`)
+          .set('Authorization', `Bearer ${watch.token}`)
+          .send(message)
+          .catch(() => undefined);
+      sending = setInterval(() => send(samples(Date.now())), 200);
       await browser.until(`${text('bpm')} === '73' && ${text('warmth')} === '33.3 °C'`);
       expect(await browser.run(text('state'))).toBe('Measured by your watch now');
       await browser.until(
         `${text('values')}.includes('0°Forearm') || ${text('values')}.includes('Forearm0°')`,
       );
+
+      // Someone walks, with the watch on the left. The body goes with them, and says it's a guess.
+      clearInterval(sending);
+      await app.http
+        .put('/v1/body')
+        .set(user)
+        .send({ gender: 'male', height: 178, weight: 76, bodyFat: null, age: 30, wrist: 'left' })
+        .expect(204);
+      await browser.run(`location.assign('/body/?walk')`);
+      await browser.until(`location.search === '?walk' && ${text('state')}.startsWith('Waiting')`);
+      const guessed = `document.getElementById('guessed').hidden`;
+      expect(await browser.run(guessed)).toBe(true);
+      let i = 0;
+      sending = setInterval(() => {
+        const now = Date.now();
+        const five = Array.from({ length: 5 }, (_, k) => sample[(i + k) % 200]!);
+        i += 5;
+        const time = (k: number) => now - 160 + k * 40;
+        const streams = {
+          skin_temperature: [[now, 33.25, 29, 0]],
+          accelerometer: five.map((s, k) => [time(k), ...s.slice(0, 3)]),
+          gyroscope: five.map((s, k) => [time(k), ...s.slice(3).map((v) => v / 1_000)]),
+        };
+        send({ sentAt: now, clock: 0, streams });
+      }, 200);
+      await browser.until(`${text('pose')} === 'upright'`);
+      expect(await browser.run(guessed)).toBe(false);
+      // The line to the wrist goes where the wrist goes.
+      const wristLine = `document.querySelector('#lines path')?.getAttribute('d')`;
+      const first = await browser.run(wristLine);
+      await browser.until(`(${wristLine} ?? '${first}') !== '${first}'`);
 
       // Inside the phone app it asks the app, and not the server.
       clearInterval(sending);
@@ -86,6 +122,7 @@ test.skipIf(!chrome)(
         bodyFat: 15,
         age: 50,
         wrist: 'left',
+        crown: 'hand',
       };
       await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape })})`);
       await browser.until(`${text('measures')} === '180 cm · 80 kg · 15% fat'`);
@@ -109,6 +146,7 @@ test.skipIf(!chrome)(
         JSON.stringify({
           gender: 'other',
           wrist: 'left',
+          crown: 'hand',
           height: 180,
           weight: 80,
           age: 50,
@@ -189,5 +227,5 @@ test.skipIf(!chrome)(
       await app.stop();
     }
   },
-  90_000,
+  120_000,
 );

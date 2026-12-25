@@ -1,7 +1,9 @@
 import { LiveBreathing } from '@bodystream/breathing';
 import { type LiveMessage, Samples } from '@bodystream/live';
+import { Bones, readGrip } from './bones.js';
 import { DEMO_SHAPE } from './demo.js';
 import { MUSCLES, type Sets } from './muscles.js';
+import { Follower, type Posture, postureOf, readPoseModel, turnsOf, usualCrown } from './pose.js';
 import { makeScene, readOrgans } from './scene.js';
 import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
 import { Reader, type Values } from './signals.js';
@@ -56,7 +58,7 @@ async function start() {
   let reshape: (shape: Shape) => void = () => undefined;
   let run: () => void = () => undefined;
   let paused = false;
-  const [source, organs] = await Promise.all([
+  const [source, organs, poses, grip] = await Promise.all([
     openSource({
       take,
       train(next) {
@@ -70,8 +72,11 @@ async function start() {
       },
     }),
     file('organs.bin').then(readOrgans),
+    file('pose.bin').then(readPoseModel),
+    file('skin.bin').then(readGrip),
   ]);
-  const scene = makeScene(canvas, organs, still);
+  const scene = makeScene(canvas, organs, new Bones(poses, grip), still);
+  const follower = new Follower(poses);
   light = (next) => {
     scene.setMuscles(next);
     writeSets(next);
@@ -87,6 +92,7 @@ async function start() {
     const body = makeBody(model, next);
     scene.setSide(next.wrist);
     scene.setBody(body, model);
+    follower.forget();
     if (fresh) scene.look('all', true);
     if (!shape) {
       $('measures').textContent = 'An invented body. Set your shape';
@@ -133,7 +139,10 @@ async function start() {
   $('shape').onclick = small ? () => openInApp(true) : edit;
   if (asked.has('edit')) edit();
 
-  const reader = new Reader(() => shape?.wrist ?? 'left');
+  const worn = () => shape ?? DEMO_SHAPE;
+  const reader = new Reader(() => worn().crown);
+  let followed: string | undefined;
+  let areas: Span[][] = [];
   let last = performance.now();
   let writtenAt = 0;
   let toldAt = 0;
@@ -147,12 +156,18 @@ async function start() {
     const live = samples !== undefined && now - samples.updatedAt < LIVE_MILLIS;
     const { signals, values, wave } = live ? reader.read(samples, now) : NOTHING;
     const rate = (live && breaths.get(id!)?.rate) || null;
-    scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals, rate);
+    if (id !== followed) follower.forget();
+    followed = id;
+    const numbers = live ? follower.follow(samples, worn(), now) : null;
+    const pose = numbers && turnsOf(poses, numbers, worn().wrist);
+    scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals, rate, pose);
     last = time;
     tags(scene, values);
     if (small && !scene.isTurning() && time - toldAt > 500) {
       toldAt = time;
-      tellFree(freeAreas(canvas, scene.rows(ROW), document.querySelectorAll(TAPPED)));
+      // Where the body was a moment ago counts too, so that the areas don't change with each step.
+      areas = [...areas.slice(-5), scene.rows(ROW)];
+      tellFree(freeAreas(canvas, together(areas), document.querySelectorAll(TAPPED)));
     }
     drawWave(wave);
     if (time - writtenAt < 250) return;
@@ -160,6 +175,7 @@ async function start() {
     write(
       values,
       rate,
+      pose && postureOf(poses, pose),
       !samples ? 'waiting' : !live ? 'stopped' : source.madeUp ? 'madeUp' : 'live',
     );
   };
@@ -170,6 +186,18 @@ async function start() {
     next = requestAnimationFrame(frame);
   };
   run();
+}
+
+type Span = [from: number, to: number];
+/** For each row the widest that any of them is. */
+function together(all: Span[][]) {
+  const rows: Span[] = [];
+  for (const one of all)
+    one.forEach(([from, to], i) => {
+      const row = (rows[i] ??= [from, to]);
+      rows[i] = [Math.min(row[0], from), Math.max(row[1], to)];
+    });
+  return rows;
 }
 
 const NOTHING = {
@@ -259,7 +287,18 @@ const DRAWN = {
   ],
 };
 
-function write(values: Values, rate: number | null, now: keyof typeof STATES) {
+const POSTURES: Record<Posture, string> = {
+  upright: 'upright',
+  sitting: 'sitting',
+  low: 'bent or lying',
+};
+
+function write(
+  values: Values,
+  rate: number | null,
+  posture: Posture | null,
+  now: keyof typeof STATES,
+) {
   const state = $('state');
   state.className = now;
   if (state.textContent !== STATES[now]) state.textContent = STATES[now];
@@ -270,6 +309,8 @@ function write(values: Values, rate: number | null, now: keyof typeof STATES) {
     const next = (rate === null ? unknown : known)!;
     if (words.textContent !== next) words.textContent = next;
   }
+  $('guessed').hidden = posture === null;
+  if (posture) $('pose').textContent = POSTURES[posture];
   const rows = [
     ['Breaths/min', rate === null ? null : `about ${Math.round(rate)}`],
     ['Movement', values.movement === null ? null : `${values.movement.toFixed(2)} g`],
@@ -312,12 +353,15 @@ function form(current: () => Shape | null, save: (shape: Shape) => Promise<void>
     return {
       gender: values.gender as Shape['gender'],
       wrist: values.wrist as Shape['wrist'],
+      crown: values.crown as Shape['crown'],
       height: Number(values.height),
       weight: Number(values.weight),
       age: Number(values.age),
       bodyFat: values.bodyFat === '' ? null : Number(values.bodyFat),
     };
   };
+  for (const wrist of dialog.querySelectorAll<HTMLInputElement>('[name=wrist]'))
+    wrist.onchange = () => (field('crown').value = usualCrown(typed().wrist));
   const estimate = () => {
     const { gender, height, weight, age } = typed();
     field('bodyFat').placeholder =

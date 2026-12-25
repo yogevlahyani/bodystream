@@ -1,4 +1,5 @@
 import type { Read, Samples } from '@bodystream/live';
+import type { Worn } from './pose.js';
 
 /** What the watch measured, as it is now. Anything it didn't measure is null. */
 export interface Signals {
@@ -50,7 +51,8 @@ export class Reader {
   private phase = 0;
   private drawnAt = 0;
 
-  constructor(private readonly wrist: () => 'left' | 'right') {}
+  /** Asks which way the watch is worn. */
+  constructor(private readonly crown: () => Worn['crown']) {}
 
   read(
     samples: Samples,
@@ -76,13 +78,13 @@ export class Reader {
           ? Math.abs(Math.hypot(...newest['accelerometer']) / PULL - 1)
           : null;
 
-    // Which way is down, from the pull of the earth. Crown towards the hand: x points along the arm.
+    // Which way is down, from the pull of the earth. The crown is on the side where x points.
     const pull = ([1, 2, 3] as const).map((i) => {
       const line = known(samples.line('accelerometer', axis(i), 400, 10, now));
       return line.length > 0 ? mean(line) : (newest['accelerometer']?.[i - 1] ?? 0);
     });
     const size = Math.hypot(...pull);
-    const along = (this.wrist() === 'left' ? 1 : -1) * (pull[0] ?? 0);
+    const along = (this.crown() === 'hand' ? 1 : -1) * (pull[0] ?? 0);
     // A hard swing drowns the pull of the earth.
     const lift = size > PULL * 0.6 && size < PULL * 1.5 ? Math.asin(along / size) : null;
 
