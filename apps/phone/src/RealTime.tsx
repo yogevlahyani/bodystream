@@ -7,8 +7,9 @@ import { Group, Inside, Row, Small, wave } from './ui';
 
 const FRAME_MILLIS = 50;
 const WINDOW_MILLIS = 4_000;
-const POINTS = 80;
+const POINTS = 100;
 const HEIGHT = 56;
+const THICK = 2;
 /** So that the noise of a watch on a table doesn't fill the whole height. */
 const LEAST = { ppg: 200, accelerometer: 400 };
 
@@ -66,6 +67,7 @@ function Wave({
   read: Read;
 }) {
   const [line, setLine] = useState<(number | null)[]>([]);
+  const [width, setWidth] = useState(0);
   useEffect(() => {
     let drawnAt = 0;
     let frame = requestAnimationFrame(function draw() {
@@ -80,18 +82,26 @@ function Wave({
   return (
     <View
       style={styles.wave}
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {strokes(line, LEAST[stream]).map((stroke, i) => (
+      {strokes(line, width, HEIGHT, LEAST[stream]).map((stroke, i) => (
         <View
           key={i}
           style={[
             styles.stroke,
-            stroke && {
-              backgroundColor: wave,
-              transform: [{ translateY: stroke.top }, { scaleY: stroke.height }],
-            },
+            stroke
+              ? {
+                  transform: [
+                    { translateX: stroke.x },
+                    { translateY: stroke.y },
+                    { rotate: `${stroke.angle}rad` },
+                    // A little longer, so that the corners close.
+                    { scaleX: stroke.length + 1 },
+                  ],
+                }
+              : styles.none,
           ]}
         />
       ))}
@@ -99,23 +109,36 @@ function Wave({
   );
 }
 
-/** One upright stroke per step of the line, from its value to the next one's, in the wave's height. */
-export function strokes(line: (number | null)[], least: number) {
+/** The straight pieces of a line that fills [width] and [height]: the middle, slope and length of each. */
+export function strokes(line: (number | null)[], width: number, height: number, least: number) {
   const known = line.filter((value) => value !== null);
-  if (known.length === 0) return line.slice(1).map(() => null);
   const low = Math.min(...known);
   const high = Math.max(...known);
-  const scale = (HEIGHT - 2) / Math.max(least, high - low);
-  const middle = (low + high) / 2;
+  const scale = (height - THICK) / Math.max(least, high - low);
+  const step = width / Math.max(1, line.length - 1);
   return line.slice(1).map((to, i) => {
     const from = line[i];
     if (to === null || from === null || from === undefined) return null;
-    const y = (value: number) => HEIGHT / 2 - (value - middle) * scale;
-    return { top: Math.min(y(from), y(to)) - 1, height: Math.abs(y(from) - y(to)) + 2 };
+    const rise = (from - to) * scale;
+    return {
+      x: (i + 0.5) * step,
+      y: height / 2 - ((from + to) / 2 - (low + high) / 2) * scale,
+      angle: Math.atan2(rise, step),
+      length: Math.hypot(rise, step),
+    };
   });
 }
 
 const styles = StyleSheet.create({
-  wave: { height: HEIGHT, flexDirection: 'row', overflow: 'hidden' },
-  stroke: { flex: 1, height: 1, transformOrigin: 'top' },
+  wave: { height: HEIGHT, overflow: 'hidden' },
+  // One point wide around its middle, and then stretched.
+  stroke: {
+    position: 'absolute',
+    left: -0.5,
+    top: -THICK / 2,
+    width: 1,
+    height: THICK,
+    backgroundColor: wave,
+  },
+  none: { opacity: 0 },
 });
