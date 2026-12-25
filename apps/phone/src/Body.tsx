@@ -6,12 +6,13 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { getShape, type Live, saveShape, type Shape } from './api';
 import { getServer } from './auth';
 import { useLiveMessages } from './liveStream';
+import { withSparky } from './sparky';
 import { Button, Card, FullScreen, Heading, Problem, Quiet, TitleBar } from './ui';
 
 /** A watch that sends every sample does so several times a second. */
 const QUIET_MILLIS = 5_000;
 
-export function BodyCard({ live }: { live: Live[] }) {
+export function BodyCard({ owner, live }: { owner: string; live: Live[] }) {
   const [open, setOpen] = useState(false);
   return (
     <Card>
@@ -20,7 +21,7 @@ export function BodyCard({ live }: { live: Live[] }) {
       <Button label="Open" onPress={() => setOpen(true)} />
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-          <Body live={live} onClose={() => setOpen(false)} />
+          <Body owner={owner} live={live} onClose={() => setOpen(false)} />
         </SafeAreaProvider>
       </Modal>
     </Card>
@@ -30,7 +31,15 @@ export function BodyCard({ live }: { live: Live[] }) {
 type FromPage = { type: 'ready' } | { type: 'save'; shape: Shape };
 
 /** The server's page draws the body. It gets the values from here, and never the login. */
-export function Body({ live, onClose }: { live: Live[]; onClose: () => void }) {
+export function Body({
+  owner,
+  live,
+  onClose,
+}: {
+  owner: string;
+  live: Live[];
+  onClose: () => void;
+}) {
   const page = useRef<WebView<object>>(null);
   const ready = useRef(false);
   const heardAt = useRef(0);
@@ -68,7 +77,11 @@ export function Body({ live, onClose }: { live: Live[]; onClose: () => void }) {
         await saveShape(said.shape);
         say({ type: 'saved', problem: null });
       } else {
-        const shape = await getShape();
+        const kept = await getShape();
+        const shape = await withSparky(owner, kept).catch((error: Error) => {
+          setProblem(error.message);
+          return kept;
+        });
         ready.current = true;
         say({ type: 'shape', shape });
       }

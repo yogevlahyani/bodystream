@@ -26,6 +26,8 @@ import {
 import { BodyCard } from './Body';
 import { Labels } from './Labels';
 import { PhoneDay } from './PhoneDay';
+import { forgetSparky } from './sparky';
+import { SparkyCard } from './SparkyCard';
 import { ThisPhone } from './ThisPhone';
 import { endVisit, forgetTracking, sendTracking } from './tracking';
 import { RealTime } from './RealTime';
@@ -203,7 +205,7 @@ export function Home({ email }: { email: string }) {
         />
       ))}
 
-      {paired && <BodyCard live={live} />}
+      {paired && <BodyCard owner={email} live={live} />}
 
       {paired && days?.length === 0 && (
         <Quiet>No data yet. Press Record on the watch. It sends every half hour.</Quiet>
@@ -218,6 +220,7 @@ export function Home({ email }: { email: string }) {
         <DayCard key={day.day} day={day} labels={labels} onChange={load} version={version} />
       ))}
 
+      {paired && <SparkyCard owner={email} />}
       <ThisPhone owner={email} onChange={() => void load(true)} />
       <Account email={email} />
     </Screen>
@@ -373,6 +376,7 @@ function Pair({ onPaired, onCancel }: { onPaired: () => Promise<void>; onCancel?
 async function signOut() {
   await endVisit().catch(() => undefined);
   await forgetTracking().catch(() => undefined);
+  await forgetSparky().catch(() => undefined);
   await auth.signOut();
 }
 
