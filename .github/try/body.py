@@ -1,0 +1,60 @@
+import sys; sys.path.insert(0,".github/try")
+import common; from common import *
+import threading, math, random
+common.prefix="l-"; P="io.github.yogevlahyani.bodystream.phone"
+def typ(label,t): tap(label); sh("input","text",t); time.sleep(1.5)
+def hide(): sh("input","keyevent","111"); time.sleep(1)
+sh("settings","put","global","hide_error_dialogs","1"); time.sleep(20)
+s=call("/api/auth/sign-up/email",{"email":"live@example.com","password":"correcthorsebattery","name":"x"},head={"x-signup-code":"ci"})[1]
+dev=call("/v1/devices",{"name":"Galaxy Watch"},s)[0]
+def report():
+    while True:
+        try: call(f"/v1/watch/{dev['id']}?wait=60",{"recording":True,"problem":None,"values":{"heart_rate":[64,1],"ppg":[2000000,0]},"labels":[]},dev["token"])
+        except Exception as e: print("report",e)
+        time.sleep(3)
+def beat(t):
+    p=(t/940)%1
+    return int(2_000_000+6000*math.exp(-((p-.2)/.07)**2)+2200*math.exp(-((p-.48)/.09)**2)+900*math.sin(t/2600))
+def move(t):
+    a=0 if (t//3000)%2 else 700*math.sin(t/110)*math.exp(-((t%3000)-1200)**2/5e5)
+    return [int(a+random.randint(-12,12)),int(a/2),4096+int(a)]
+def send():
+    last=int(time.time()*1000)//40*40; ahead=None
+    while True:
+        time.sleep(random.choice([.25,.25,.45,.6])); now=int(time.time()*1000)
+        ts=range(last+40,now+1,40); last=ts[-1] if ts else last
+        b={"sentAt":now,"clock":0,"streams":{"ppg":[[t,beat(t),0] for t in ts],"accelerometer":[[t,*move(t)] for t in ts],"heart_rate":[[now,64,1]],"skin_temperature":[[now,33.4,28.1,0]],"gyroscope":[[t,.1,.2,.05] for t in ts]}}
+        try: call(f"/v1/watch/{dev['id']}/samples",b,dev["token"])
+        except Exception as e: print("send",e)
+threading.Thread(target=report,daemon=True).start(); threading.Thread(target=send,daemon=True).start()
+sh("am","start","-n",P+"/.MainActivity"); find("Sign in",120)
+typ("Server address","http://10.0.2.2:3000"); typ("Email","live@example.com"); hide(); typ("Password.*","correcthorsebattery"); hide(); shot("before"); tap("Sign in")
+time.sleep(6)
+def press(label,x,y):
+    at=look(label); print("press",label,at); x,y=at or (x,y); sh("input","tap",str(x),str(y)); time.sleep(1.2)
+def there(label):
+    for _ in range(6):
+        for n in nodes() or []:
+            if re.fullmatch(label,n["text"]) or re.fullmatch(label,n["content-desc"]): return True
+        sh("input","swipe","540","1700","540","1100"); time.sleep(1)
+there("Your body"); sh("input","swipe","540","1500","540","1200"); time.sleep(1); shot("card")
+print([(n["text"] or n["content-desc"]) for n in nodes()])
+tap("Open"); time.sleep(25); shot("body")
+print([(n["text"] or n["content-desc"]) for n in nodes()])
+press("Skin",665,385); time.sleep(4); shot("skin")
+press(".*Edit.*",980,2180); time.sleep(3); shot("edit")
+print([(n["text"] or n["content-desc"],n["bounds"]) for n in nodes()])
+for l,v in (("Height, cm.*","171"),("Weight, kg.*","92"),("Age.*","41")):
+    for n in nodes():
+        if re.fullmatch(l,n["content-desc"] or n["text"] or n.get("hint","")) and "EditText" in n["class"]:
+            a,b,c,d=map(int,re.findall(r"\d+",n["bounds"])); sh("input","tap",str((a+c)//2),str((b+d)//2)); time.sleep(1); sh("input","text",v); break
+    else: print("no field",l)
+hide(); shot("typed")
+for l in ("Other","Left wrist","Save"):
+    try: tap(l)
+    except SystemExit as e: print(e)
+time.sleep(4); shot("saved")
+print([(n["text"] or n["content-desc"]) for n in nodes()])
+print(call("/v1/body",t=s)[0])
+sh("dumpsys","gfxinfo",P,"reset"); time.sleep(10); print(sh("dumpsys","gfxinfo",P).stdout[:900])
+print(sh("logcat","-d").stdout.count("chromium"), [l for l in sh("logcat","-d").stdout.splitlines() if "CONSOLE" in l][-20:])
