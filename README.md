@@ -136,6 +136,17 @@ On Railway: a Postgres, a bucket and this repo in one project, with **Wait for C
 
 **Who can sign up:** only people who know `SIGNUP_CODE`. Change it at any time. Empty means nobody. Connecting an app needs an account and never makes one.
 
+### Set a new password
+
+This runs inside the server's container, in a terminal. It asks for the email and the new password, and shows nothing while you type the password.
+
+```sh
+railway ssh -- node /app/dist/set-password.js                # on Railway, in the linked project
+docker exec -it YOUR-CONTAINER node /app/dist/set-password.js  # anywhere else
+```
+
+It signs out every phone and browser of that account. Paired watches keep recording and uploading, and connected apps stay connected.
+
 ## Release the phone app
 
 Every change to the phone app on `main` becomes a signed release by itself (`.github/workflows/release-phone.yml`). It needs a key, made once:
@@ -209,7 +220,7 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
 - **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.
 - **Deleting an account** removes its files and rows.
-- **Not there yet:** a forgotten password can't be reset, because the server sends no mail.
+- **A forgotten password:** whoever runs the server sets a new one, because the server sends no mail. See [Set a new password](#set-a-new-password).
 - **Blocks that wait on a watch** go to the account it is paired with at that moment. Upload before you hand the watch to someone else.
 
 ## License

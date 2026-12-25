@@ -19,6 +19,9 @@ export const APP_SCHEME = 'bodystream';
 
 export const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest();
 
+export const MIN_PASSWORD = 12;
+export const MAX_PASSWORD = 128;
+
 /** Every file of a user is under this prefix. */
 export const userPrefix = (userId: string) => `${userId}/`;
 
@@ -48,7 +51,11 @@ export function createAuth(
       '/oauth2/delete-client',
       '/oauth2/client/rotate-secret',
     ],
-    emailAndPassword: { enabled: true, minPasswordLength: 12 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: MIN_PASSWORD,
+      maxPasswordLength: MAX_PASSWORD,
+    },
     // Railway's proxy sets X-Real-IP. X-Forwarded-For can be made up by the caller.
     advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip'] } },
     rateLimit: {
