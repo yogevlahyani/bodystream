@@ -32,6 +32,7 @@ jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
   requestBackgroundPermissionsAsync: jest.fn(),
   getCurrentPositionAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
   startGeofencingAsync: jest.fn(),
   hasStartedGeofencingAsync: jest.fn().mockResolvedValue(true),
   stopGeofencingAsync: jest.fn(),
@@ -58,6 +59,7 @@ beforeEach(() => {
   use.events.mockReset().mockResolvedValue([]);
   location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true } as never);
   location.requestBackgroundPermissionsAsync.mockResolvedValue({ granted: true } as never);
+  location.getLastKnownPositionAsync.mockResolvedValue(null);
   location.getCurrentPositionAsync.mockResolvedValue({
     coords: { latitude: 12.345678, longitude: 98.765432 },
   } as never);
@@ -110,6 +112,24 @@ test('keeps visits until they are sent, also one that happens meanwhile', async 
   expect(sent()).toMatchObject([{ name: 'Gym', endsAt: expect.any(String) }]);
   await removePlace(places[0]!.id);
   expect(location.stopGeofencingAsync).toHaveBeenCalled();
+});
+
+test('notices by itself when Android missed the leaving, but not at the edge', async () => {
+  await addPlace(me, 'Gym');
+  const seen = (latitude: number, later: number) =>
+    location.getLastKnownPositionAsync.mockResolvedValue({
+      coords: { latitude, longitude: 98.765432 },
+      timestamp: Date.now() + later,
+    } as never);
+  seen(12.3472, 30_000); // About 170 m away.
+  await sendTracking();
+  expect(sent()).toHaveLength(1);
+  seen(12.36, 60_000);
+  await sendTracking();
+  expect(sent().at(-1)).toMatchObject({ name: 'Gym', endsAt: expect.any(String) });
+  seen(12.3457, 90_000);
+  await sendTracking();
+  expect(sent().at(-1)).toMatchObject({ name: 'Gym', endsAt: null });
 });
 
 test('refuses a place without the permission, and says what is missing', async () => {

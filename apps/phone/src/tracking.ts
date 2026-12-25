@@ -11,6 +11,8 @@ const PLACES = 'places';
 const SEND_EVERY_MINUTES = 180;
 /** Metres. Android sees a smaller place too late or not at all. */
 const RADIUS = 120;
+/** Milliseconds. An older location says nothing about now. */
+const FRESH = 10 * 60_000;
 const MOST_AT_ONCE = 1_000;
 
 export interface Place {
@@ -77,7 +79,7 @@ export async function forgetTracking() {
 /** Notes a visit: from entering a place until leaving it. */
 export function visit(place: Pick<Place, 'id' | 'name'> | null, now = Date.now()) {
   const { here, waiting } = read() ?? nothing('');
-  if (here?.id === place?.id) return;
+  if (here?.id === place?.id || (here && now <= here.since)) return;
   const entry = (at: NonNullable<Tracking['here']>, end: number | null): Activity => ({
     kind: 'place',
     name: at.name,
@@ -95,6 +97,32 @@ export function visit(place: Pick<Place, 'id' | 'name'> | null, now = Date.now()
   });
 }
 
+/** Metres between two points. Good enough for a few kilometres. */
+function distance(a: Position, b: Position) {
+  const rad = Math.PI / 180;
+  const x = (b.longitude - a.longitude) * rad * Math.cos(((a.latitude + b.latitude) / 2) * rad);
+  return Math.hypot(x, (b.latitude - a.latitude) * rad) * 6_371_000;
+}
+type Position = Pick<Place, 'latitude' | 'longitude'>;
+
+/** Android can miss that someone left or arrived. This looks again, with a location it already has. */
+async function checkPlace() {
+  const { places } = read() ?? nothing('');
+  if (places.length === 0) return;
+  const found = await Location.getLastKnownPositionAsync({
+    maxAge: FRESH,
+    requiredAccuracy: RADIUS,
+  }).catch(() => null);
+  if (!found) return;
+  const { here } = read() ?? nothing('');
+  const far = (place: Place) => distance(place, found.coords);
+  const at = places.find(({ id }) => id === here?.id);
+  // Near the edge the location jumps, so leaving takes twice the distance.
+  if (at && far(at) < 2 * RADIUS) return;
+  const [nearest] = [...places].sort((a, b) => far(a) - far(b));
+  visit(far(nearest!) < RADIUS ? nearest! : null, found.timestamp);
+}
+
 let sending: Promise<void> | undefined;
 
 /**
@@ -110,6 +138,7 @@ export function sendTracking(owner?: string): Promise<void> {
 
 async function send(owner?: string) {
   if (owner) await getTracking(owner);
+  await checkPlace();
   const before = read();
   if (!before) return;
   const reads = before.phoneUse && phoneUse?.isAllowed();
