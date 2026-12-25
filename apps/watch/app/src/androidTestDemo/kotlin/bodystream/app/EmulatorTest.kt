@@ -135,5 +135,6 @@ class EmulatorTest {
         assertTrue("$counts", counts.getValue("ppg") > 25 * 25)
         assertTrue("$counts", counts.getValue("ecg") > 500 * 25)
         assertTrue("$counts", counts.getValue("heart_rate") > 25)
+        assertTrue("$counts", counts.getValue("watch") > 0)
     }
 }

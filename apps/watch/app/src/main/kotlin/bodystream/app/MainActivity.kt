@@ -227,18 +227,8 @@ class MainActivity : Activity() {
             showMain("Record", Ui.RED, Ui.ON_COLOR)
         }
         warning.say(listOfNotNull(settings.sensorProblem, settings.uploadProblem).joinToString("\n\n"))
-        val label = labels(this).running(System.currentTimeMillis())
-        if (label != null) {
-            val time = elapsed(System.currentTimeMillis() - label.startsAt)
-            labelButton.say("End ${label.name ?: "label"}, $time")
-            labelButton.fill(Ui.ACCENT)
-            labelButton.setTextColor(Ui.ON_COLOR)
-        } else {
-            labelButton.say("Label")
-            labelButton.fill(Ui.LABEL)
-            labelButton.setTextColor(Ui.ACCENT)
-        }
         val recording = service != null
+        if (recording) showLabelButton()
         only(
             *listOfNotNull(
                 main,
@@ -250,6 +240,20 @@ class MainActivity : Activity() {
             ).toTypedArray(),
         )
         if (paired) send.detail(sendDetail())
+    }
+
+    private fun showLabelButton() {
+        val label = labels(this).running(System.currentTimeMillis())
+        if (label != null) {
+            val time = elapsed(System.currentTimeMillis() - label.startsAt)
+            labelButton.say("End ${label.name ?: "label"}, $time")
+            labelButton.fill(Ui.ACCENT)
+            labelButton.setTextColor(Ui.ON_COLOR)
+        } else {
+            labelButton.say("Label")
+            labelButton.fill(Ui.LABEL)
+            labelButton.setTextColor(Ui.ACCENT)
+        }
     }
 
     private fun sendDetail(): String {

@@ -28,6 +28,7 @@ class CaptureService : Service(), Sink {
     private lateinit var recorder: Recorder
     private lateinit var body: BodySensors
     private lateinit var motion: MotionSensors
+    private lateinit var watch: WatchState
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
 
@@ -58,6 +59,7 @@ class CaptureService : Service(), Sink {
         recorder = Recorder(spool(this))
         body = bodySensors(this)
         motion = MotionSensors(this, handler)
+        watch = WatchState(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -77,6 +79,7 @@ class CaptureService : Service(), Sink {
             settings.sensorProblem = null
             body.start(this)
             motion.start(this)
+            watch.start(this)
             liveLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bodystream:live")
                 .apply { setReferenceCounted(false) }
@@ -206,6 +209,7 @@ class CaptureService : Service(), Sink {
         if (started) {
             body.stop()
             motion.stop()
+            watch.stop()
             store { recorder.write() }
         }
         wakeLock?.release()

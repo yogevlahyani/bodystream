@@ -26,6 +26,7 @@ const ALSO: Record<string, string> = {
   pressure: 'air pressure',
   light: 'room light',
   steps: 'steps',
+  watch: 'battery and screen of the watch',
   worn: 'on or off the wrist',
 };
 

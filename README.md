@@ -28,6 +28,7 @@ phone ── account, pairing, what arrived ────────────
 | `magnetometer`      | 5 Hz                           | x, y, z in µT                                                                              | Android |
 | `pressure`, `light` | 1 Hz                           | hPa, lux                                                                                   | Android |
 | `steps`, `worn`     | on change                      | steps since the watch started; 1 on the wrist, 0 off                                       | Android |
+| `watch`             | on change                      | battery in %, charging, screen on, power saving (1 or 0 each), battery in °C               | Android |
 | `ecg`               | 500 Hz, 30 s when you press it | mV, green light, lead off (0 = finger on the button), sequence                             | Samsung |
 | `ppg_100hz`         | 100 Hz, 30 s when you press it | as `ppg`                                                                                   | Samsung |
 | `oxygen`            | 30 s when you press it         | SpO₂ %, bpm, status (2 = done)                                                             | Samsung |
