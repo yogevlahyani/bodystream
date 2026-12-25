@@ -1,9 +1,9 @@
-import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { AppState, Linking } from 'react-native';
 // @ts-expect-error Only the mock has it.
 import { said as posted } from 'react-native-webview';
 import * as api from '../src/api';
-import { BodyCard } from '../src/Body';
+import { Body } from '../src/Body';
 import { trained, withSparky } from '../src/sparky';
 
 jest.mock('../src/auth', () => ({ getServer: () => 'https://test' }));
@@ -17,7 +17,8 @@ jest.mock(
 const mocked = jest.mocked(api);
 const shape = { gender: 'other', height: 171, weight: 68, bodyFat: null, age: 41, wrist: 'left' };
 const said = () => jest.mocked(posted).mock.calls.map(([text]: string[]) => JSON.parse(text!));
-const page = () => screen.getByTestId('page');
+/** The one that opened last. */
+const page = () => screen.getAllByTestId('page', { includeHiddenElements: true }).at(-1)!;
 const fromPage = (message: object, url = 'https://test') =>
   act(async () =>
     page().props['onMessage']({ nativeEvent: { url, data: JSON.stringify(message) } }),
@@ -31,35 +32,27 @@ beforeEach(async () => {
   jest.mocked(trained).mockResolvedValue(null);
 });
 
-const message = { watch: 'w', sentAt: 1, clock: 0, streams: { heart_rate: [[1, 61, 1]] } };
-const sendsSamples = () =>
-  mocked.openLive.mockImplementation(
-    async () =>
-      new ReadableStream({
-        // After the page is ready.
-        start: (controller) =>
-          void setTimeout(
-            () =>
-              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(message)}\n\n`)),
-            300,
-          ),
-      }) as never,
-  );
+const message = { watch: 'w', sentAt: 1, clock: 0, streams: { heart_rate: [[1, 61, 1] as const] } };
+let send: (sent: typeof message) => void = () => undefined;
+const subscribe = (take: (sent: typeof message) => void) => {
+  send = take as typeof send;
+  return () => void (send = () => undefined);
+};
 
-async function open(live: api.Live[] = []) {
-  const shown = await render(<BodyCard owner="ann@example.com" live={live} />);
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Open' }));
-  return shown;
-}
+const body = (live: api.Live[] = [], on = true) => (
+  <Body owner="ann@example.com" live={live} subscribe={subscribe as never} on={on} changes={0} />
+);
+const open = (live?: api.Live[]) => render(body(live));
 
 test('gives the page the shape and the live samples, and never the login', async () => {
-  sendsSamples();
   await open();
-  expect(page().props['source']).toEqual({ uri: 'https://test/body/' });
+  expect(page().props['source']).toEqual({ uri: 'https://test/body/?small' });
+  await act(async () => send(message));
   expect(posted).not.toHaveBeenCalled();
   await fromPage({ type: 'ready' });
   expect(said()).toEqual([{ type: 'shape', shape }]);
-  await waitFor(() => expect(said()).toContainEqual({ type: 'live', message }));
+  await act(async () => send(message));
+  expect(said().at(-1)).toEqual({ type: 'live', message });
 });
 
 test('takes the weight from SparkyFitness, and shows the last one if it fails', async () => {
@@ -119,10 +112,45 @@ test("shows an older watch app's newest values", async () => {
   ];
   const { rerender } = await open(old(1));
   await fromPage({ type: 'ready' });
-  await rerender(<BodyCard owner="ann@example.com" live={old(2)} />);
+  await rerender(body(old(2)));
   const live = said().filter(({ type }: { type: string }) => type === 'live');
   expect(live).toHaveLength(1);
   expect(live[0].message.streams.heart_rate[0].slice(1)).toEqual([64, 1]);
-  await rerender(<BodyCard owner="ann@example.com" live={old(60)} />);
+  await rerender(body(old(60)));
   expect(said().filter(({ type }: { type: string }) => type === 'live')).toHaveLength(1);
+});
+
+test('rests while nobody sees it, and then takes what changed', async () => {
+  const { rerender } = await open();
+  await fromPage({ type: 'ready' });
+  await rerender(body([], false));
+  expect(said().at(-1)).toEqual({ type: 'pause', paused: true });
+  await act(async () => send(message));
+  expect(said()).not.toContainEqual({ type: 'live', message });
+  await rerender(body());
+  expect(said().at(-1)).toEqual({ type: 'pause', paused: false });
+  // Much later there may be a new weight.
+  mocked.getShape.mockResolvedValue({ ...shape, weight: 71 });
+  await rerender(body([], false));
+  jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_000);
+  await rerender(body());
+  jest.restoreAllMocks();
+  expect(said().slice(-2)).toEqual([
+    { type: 'pause', paused: false },
+    { type: 'shape', shape: { ...shape, weight: 71 } },
+  ]);
+});
+
+test('opens on the whole screen, where the shape can be changed', async () => {
+  await open();
+  await fromPage({ type: 'ready' });
+  await fromPage({ type: 'open', edit: true });
+  expect(page().props['source']).toEqual({ uri: 'https://test/body/?edit' });
+  expect(said().at(-1)).toEqual({ type: 'pause', paused: true });
+  await fromPage({ type: 'ready' });
+  await fromPage({ type: 'save', shape });
+  expect(mocked.saveShape).toHaveBeenCalledWith(shape);
+  await userEvent.setup().press(screen.getByRole('button', { name: 'Close' }));
+  expect(page().props['source']).toEqual({ uri: 'https://test/body/?small' });
+  expect(said().at(-1)).toEqual({ type: 'shape', shape });
 });

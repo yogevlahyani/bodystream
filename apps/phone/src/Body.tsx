@@ -5,44 +5,90 @@ import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-c
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { getShape, type Live, saveShape, type Shape } from './api';
 import { getServer } from './auth';
-import { useLiveMessages } from './liveStream';
+import type { LiveData } from './liveStream';
 import { trained, withSparky } from './sparky';
-import { Button, Card, FullScreen, Heading, Problem, Quiet, TitleBar } from './ui';
+import { color, FullScreen, Problem, TitleBar } from './ui';
 
 /** A watch that sends every sample does so several times a second. */
 const QUIET_MILLIS = 5_000;
+/** After this long, SparkyFitness may know something new. */
+const OLD_MILLIS = 10 * 60_000;
 
-export function BodyCard({ owner, live }: { owner: string; live: Live[] }) {
-  const [open, setOpen] = useState(false);
+/** Of the body on the main page. */
+export const BODY_HEIGHT = 520;
+
+interface Props {
+  owner: string;
+  live: Live[];
+  subscribe: LiveData['subscribe'];
+}
+
+/** The body, and the whole screen for it when somebody wants to look closer or change the shape. */
+export function Body({
+  on,
+  changes,
+  ...props
+}: Props & {
+  /** False while nobody can see it. */
+  on: boolean;
+  /** Goes up when the shape may have changed elsewhere. */
+  changes: number;
+}) {
+  const [open, setOpen] = useState<'look' | 'edit'>();
+  /** And here, when it may have changed on the whole screen. */
+  const [closed, setClosed] = useState(0);
+  const close = () => {
+    setOpen(undefined);
+    setClosed((old) => old + 1);
+  };
   return (
-    <Card>
-      <Heading>Your body</Heading>
-      <Quiet>In 3D, in your shape, with what the watch measures now.</Quiet>
-      <Button label="Open" onPress={() => setOpen(true)} />
-      <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
+    <>
+      <View style={styles.small}>
+        <BodyPage
+          {...props}
+          query="?small"
+          on={on && !open}
+          changes={changes + closed}
+          onOpen={setOpen}
+        />
+      </View>
+      <Modal visible={open !== undefined} animationType="slide" onRequestClose={close}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-          <Body owner={owner} live={live} onClose={() => setOpen(false)} />
+          <FullScreen>
+            <View style={styles.bar}>
+              <TitleBar action={{ label: 'Close', sign: '×', onPress: close }}>Your body</TitleBar>
+            </View>
+            <BodyPage {...props} query={open === 'edit' ? '?edit' : ''} on />
+          </FullScreen>
         </SafeAreaProvider>
       </Modal>
-    </Card>
+    </>
   );
 }
 
-type FromPage = { type: 'ready' } | { type: 'save'; shape: Shape };
+type FromPage =
+  { type: 'ready' } | { type: 'save'; shape: Shape } | { type: 'open'; edit: boolean };
 
 /** The server's page draws the body. It gets the values from here, and never the login. */
-export function Body({
+function BodyPage({
   owner,
   live,
-  onClose,
-}: {
-  owner: string;
-  live: Live[];
-  onClose: () => void;
+  subscribe,
+  query,
+  on,
+  changes = 0,
+  onOpen,
+}: Props & {
+  query: string;
+  /** False while nobody can see it. */
+  on: boolean;
+  changes?: number;
+  onOpen?: (what: 'look' | 'edit') => void;
 }) {
   const page = useRef<WebView<object>>(null);
   const ready = useRef(false);
   const heardAt = useRef(0);
+  const shaped = useRef({ at: 0, changes: 0 });
   const [problem, setProblem] = useState('');
   const home = `${getServer()}/body/`;
   const origin = originOf(home);
@@ -51,42 +97,54 @@ export function Body({
     if (ready.current) page.current?.postMessage(JSON.stringify(message));
   }, []);
 
-  useLiveMessages(
-    useCallback(
-      (message: LiveMessage) => {
-        heardAt.current = Date.now();
-        say({ type: 'live', message });
-      },
-      [say],
-    ),
-  );
+  const sendShape = useCallback(async () => {
+    setProblem('');
+    shaped.current = { at: Date.now(), changes };
+    const kept = await getShape();
+    const shape = await withSparky(owner, kept).catch((error: Error) => {
+      setProblem(error.message);
+      return kept;
+    });
+    ready.current = true;
+    say({ type: 'shape', shape });
+    const sets = await trained(owner);
+    if (sets) say({ type: 'muscles', sets });
+  }, [changes, owner, say]);
+
+  useEffect(() => {
+    if (!on) return;
+    say({ type: 'pause', paused: false });
+    const stop = subscribe((message) => {
+      heardAt.current = Date.now();
+      say({ type: 'live', message });
+    });
+    return () => {
+      stop();
+      say({ type: 'pause', paused: true });
+    };
+  }, [on, say, subscribe]);
+  useEffect(() => {
+    if (!on || !ready.current) return;
+    if (shaped.current.changes !== changes || Date.now() - shaped.current.at > OLD_MILLIS)
+      void sendShape().catch(() => undefined);
+  }, [changes, on, sendShape]);
   // An older watch app sends only its newest values, every few seconds.
   useEffect(() => {
-    if (Date.now() - heardAt.current < QUIET_MILLIS) return;
+    if (!on || Date.now() - heardAt.current < QUIET_MILLIS) return;
     for (const watch of live)
       if (watch.recording && watch.ageSeconds < QUIET_MILLIS / 1_000)
         say({ type: 'live', message: asMessage(watch) });
-  }, [live, say]);
+  }, [live, on, say]);
 
   const listen = async ({ nativeEvent }: WebViewMessageEvent) => {
     // Android gives only the origin of the page here, and an old WebView its whole address.
     if (originOf(nativeEvent.url) !== origin) return;
     const said = JSON.parse(nativeEvent.data) as FromPage;
+    if (said.type === 'open') return onOpen?.(said.edit ? 'edit' : 'look');
     try {
-      if (said.type === 'save') {
-        await saveShape(said.shape);
-        say({ type: 'saved', problem: null });
-      } else {
-        const kept = await getShape();
-        const shape = await withSparky(owner, kept).catch((error: Error) => {
-          setProblem(error.message);
-          return kept;
-        });
-        ready.current = true;
-        say({ type: 'shape', shape });
-        const sets = await trained(owner);
-        if (sets) say({ type: 'muscles', sets });
-      }
+      if (said.type === 'ready') return await sendShape();
+      await saveShape(said.shape);
+      say({ type: 'saved', problem: null });
     } catch (error) {
       const words = error instanceof Error ? error.message : String(error);
       if (said.type === 'save') say({ type: 'saved', problem: words });
@@ -95,17 +153,19 @@ export function Body({
   };
 
   return (
-    <FullScreen>
-      <View style={styles.bar}>
-        <TitleBar action={{ label: 'Close', sign: '×', onPress: onClose }}>Your body</TitleBar>
-        <Problem>{problem}</Problem>
-      </View>
+    <>
+      {problem !== '' && (
+        <View style={styles.bar}>
+          <Problem>{problem}</Problem>
+        </View>
+      )}
       <WebView<object>
         ref={page}
         style={styles.page}
-        source={{ uri: home }}
+        source={{ uri: home + query }}
         originWhitelist={['*']}
         setSupportMultipleWindows={false}
+        overScrollMode="never"
         onShouldStartLoadWithRequest={({ url }) => {
           if (url.startsWith(home)) return true;
           void Linking.openURL(url).catch(() => undefined);
@@ -121,7 +181,7 @@ export function Body({
           )
         }
       />
-    </FullScreen>
+    </>
   );
 }
 
@@ -145,6 +205,12 @@ function asMessage({ id, ageSeconds, values }: Live): LiveMessage {
 }
 
 const styles = StyleSheet.create({
-  bar: { paddingHorizontal: 16, paddingBottom: 8 },
+  small: {
+    height: BODY_HEIGHT,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: color.card,
+  },
+  bar: { paddingHorizontal: 16, paddingVertical: 8 },
   page: { flex: 1, backgroundColor: 'transparent' },
 });

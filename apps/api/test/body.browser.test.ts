@@ -116,6 +116,37 @@ test.skipIf(!chrome)(
       await browser.run(`window.say({ type: 'saved', problem: 'No network' })`);
       await browser.until(`${text('problem')} === 'No network'`);
       await browser.run(`window.say({ type: 'saved', problem: null })`);
+
+      // On the app's main page: smaller, and the whole screen is one press away.
+      await browser.open(`${origin}/body/?small`);
+      await browser.until(`location.search === '?small' && window.told?.[0]?.type === 'ready'`);
+      await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape })})`);
+      await browser.until(`${text('measures')} === '180 cm · 80 kg · 15% fat'`);
+      await browser.run(
+        `document.getElementById('open').click(), document.getElementById('shape').click()`,
+      );
+      expect(await browser.run(`JSON.stringify(window.told.slice(1))`)).toBe(
+        JSON.stringify([
+          { type: 'open', edit: false },
+          { type: 'open', edit: true },
+        ]),
+      );
+      expect(await browser.run(`document.getElementById('edit').open`)).toBe(false);
+      await browser.until(`${text('state')}.startsWith('Waiting')`);
+      await browser.run(`window.say({ type: 'pause', paused: true })`);
+      const later = { watch: 'w', ...samples(Date.now()) };
+      await browser.run(`window.say(${JSON.stringify({ type: 'live', message: later })})`);
+      await browser.run(`new Promise((done) => setTimeout(done, 500))`);
+      expect(await browser.run(text('state'))).toMatch(/^Waiting/);
+      await browser.run(`window.say({ type: 'pause', paused: false })`);
+      await browser.until(`${text('bpm')} === '73'`);
+      const lighter = { ...shape, weight: 75 };
+      await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape: lighter })})`);
+      await browser.until(`${text('measures')} === '180 cm · 75 kg · 15% fat'`);
+      await browser.open(`${origin}/body/?edit`);
+      await browser.until(`location.search === '?edit' && window.told?.[0]?.type === 'ready'`);
+      await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape })})`);
+      await browser.until(`document.getElementById('edit').open`);
     } finally {
       clearInterval(sending);
       await browser.close();

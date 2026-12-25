@@ -24,6 +24,8 @@ type FromApp =
   | { type: 'shape'; shape: Shape | null }
   | { type: 'muscles'; sets: Sets }
   | { type: 'live'; message: LiveMessage }
+  /** While nobody can see the page. */
+  | { type: 'pause'; paused: boolean }
   | { type: 'saved'; problem: string | null };
 
 async function call(path: string, body?: object) {
@@ -39,33 +41,50 @@ async function call(path: string, body?: object) {
   return response;
 }
 
-type Take = (message: LiveMessage) => void;
+/** What the page does with news. */
+export interface Page {
+  take: (message: LiveMessage) => void;
+  /** Only the app knows the muscles, from SparkyFitness. */
+  train: (sets: Sets) => void;
+  /** The shape was changed elsewhere in the app. */
+  reshape: (shape: Shape) => void;
+  pause: (paused: boolean) => void;
+}
 
-/**
- * From the app that shows this page, from this browser's own login, or made up. Only the app knows
- * the muscles, from SparkyFitness.
- */
-export function openSource(take: Take, train: (sets: Sets) => void): Promise<Source> {
+/** From the app that shows this page, from this browser's own login, or made up. */
+export function openSource(page: Page): Promise<Source> {
+  const { take, train } = page;
   if (new URLSearchParams(location.search).has('demo')) {
     demo(take);
     train(DEMO_SETS);
     return Promise.resolve({ shape: DEMO_SHAPE, save: () => Promise.resolve(), madeUp: true });
   }
   const app = (window as { ReactNativeWebView?: App }).ReactNativeWebView;
-  return app ? fromApp(app, take, train) : fromServer(take);
+  return app ? fromApp(app, page) : fromServer(take);
 }
 
-function fromApp(app: App, take: Take, train: (sets: Sets) => void) {
+/** Asks the app to show this page on the whole screen. */
+export const openInApp = (edit: boolean) =>
+  (window as { ReactNativeWebView?: App }).ReactNativeWebView?.postMessage(
+    JSON.stringify({ type: 'open', edit }),
+  );
+
+function fromApp(app: App, page: Page) {
   return new Promise<Source>((resolve, reject) => {
     // Better than to load forever.
     setTimeout(() => reject(new Error("The app doesn't answer.")), 20_000);
     let saved: ((problem: string | null) => void) | undefined;
+    let known = false;
     const listen = ({ data }: MessageEvent) => {
       const said = JSON.parse(String(data)) as FromApp;
-      if (said.type === 'live') take(said.message);
+      if (said.type === 'live') page.take(said.message);
       else if (said.type === 'saved') saved?.(said.problem);
-      else if (said.type === 'muscles') train(said.sets);
-      else if (said.type === 'shape')
+      else if (said.type === 'muscles') page.train(said.sets);
+      else if (said.type === 'pause') page.pause(said.paused);
+      else if (said.type === 'shape' && known) {
+        if (said.shape) page.reshape(said.shape);
+      } else if (said.type === 'shape') {
+        known = true;
         resolve({
           shape: said.shape,
           save: (shape) =>
@@ -74,6 +93,7 @@ function fromApp(app: App, take: Take, train: (sets: Sets) => void) {
               app.postMessage(JSON.stringify({ type: 'save', shape }));
             }),
         });
+      }
     };
     window.addEventListener('message', listen);
     // Android sends to the document.
@@ -82,7 +102,7 @@ function fromApp(app: App, take: Take, train: (sets: Sets) => void) {
   });
 }
 
-async function fromServer(take: Take): Promise<Source> {
+async function fromServer(take: Page['take']): Promise<Source> {
   const { shape } = (await (await call('/v1/body')).json()) as { shape: Shape | null };
   const events = new EventSource('/v1/live/stream');
   events.onmessage = ({ data }) => take(JSON.parse(String(data)) as LiveMessage);

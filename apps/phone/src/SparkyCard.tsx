@@ -37,7 +37,7 @@ export function SparkyCard({ owner }: { owner: string }) {
       <Heading>SparkyFitness</Heading>
       <Quiet>
         {connected
-          ? `Each time you open your body, it takes weight, height, body fat and the sets of the last 7 days from ${connected}.`
+          ? `Each time you open the app, your body takes weight, height, body fat and the sets of the last 7 days from ${connected}.`
           : 'Your body can take weight, height and body fat from your own SparkyFitness, and light up the muscles you trained.'}
       </Quiet>
       {said !== '' && <Quiet>{said}</Quiet>}

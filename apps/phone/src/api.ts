@@ -58,9 +58,25 @@ async function call(path: string, method = 'GET', body?: object) {
 
 export const getDevices = async (): Promise<Device[]> => (await call('/v1/devices')).json();
 
-export async function getDays(): Promise<Day[]> {
+/** The days with data among the last [count], newest first. */
+export async function getDays(count: number): Promise<Day[]> {
   const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  return (await call(`/v1/days?tz=${tz}`)).json();
+  return (await call(`/v1/days?tz=${tz}&limit=${count}`)).json();
+}
+
+/** The average, the lowest and the highest. Null without data. Steps have only a sum. */
+export type Average = [value: number, low: number | null, high: number | null] | null;
+
+export interface Averages {
+  /** Files whose averages the server hasn't made yet. */
+  waiting: number;
+  metrics: Record<string, { whole: Average; rows: Average[] }>;
+}
+
+/** Every metric over a time, in rows of so many minutes. */
+export async function getAverages(from: Date, to: Date, every: number): Promise<Averages> {
+  const query = `from=${from.toISOString()}&to=${to.toISOString()}&every=${every}`;
+  return (await call(`/v1/averages?${query}`)).json();
 }
 
 let ahead = 0;
@@ -102,9 +118,9 @@ export async function getLive(): Promise<Live[]> {
   }));
 }
 
-export async function getLabels(): Promise<Label[]> {
-  const from = new Date(Date.now() - 15 * 86_400_000).toISOString();
-  const { labels } = await (await call(`/v1/labels?from=${from}`)).json();
+export async function getLabels(from: Date, to: Date): Promise<Label[]> {
+  const query = `from=${from.toISOString()}&to=${to.toISOString()}`;
+  const { labels } = await (await call(`/v1/labels?${query}`)).json();
   return labels as Label[];
 }
 

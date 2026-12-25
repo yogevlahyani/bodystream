@@ -1,5 +1,8 @@
 import type { Day, Label, Recording } from './api';
 
+export const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 /** One line of a day. Without a value, nothing of it arrived. */
 export interface Line {
   label: string;
@@ -68,25 +71,6 @@ export function dayLines({ streams, recordings }: Day) {
   return { allDay, measured, also };
 }
 
-/** The newest values in words. A stream without a sensible value is left out. */
-export function liveLines(values: Record<string, number[]>): { label: string; value: string }[] {
-  const show = (stream: string, label: string, words: (v: number[]) => string | null) => {
-    const value = values[stream] && words(values[stream]);
-    return value ? [{ label, value }] : [];
-  };
-  const size = (v: number[]) => Math.hypot(...v);
-  return [
-    ...show('heart_rate', 'Heart rate', ([bpm]) => (bpm ? `${bpm} bpm` : 'Measuring')),
-    ...show('skin_temperature', 'Skin temperature', ([t]) => (t ? `${t.toFixed(1)} °C` : null)),
-    ...show('ppg', 'Light signal', ([green]) => green!.toLocaleString('en-US')),
-    // Samsung counts 4,096 for the pull of the earth.
-    ...show('accelerometer', 'Movement', (v) => `${(size(v) / 4_096).toFixed(2)} g`),
-    ...show('gyroscope', 'Rotation', (v) => `${Math.round((size(v) * 180) / Math.PI)} °/s`),
-    ...show('light', 'Room light', ([lux]) => `${Math.round(lux!)} lux`),
-    ...show('pressure', 'Air pressure', ([hpa]) => `${Math.round(hpa!)} hPa`),
-  ];
-}
-
 /** 0.8 s */
 export const seconds = (millis: number) => `${(millis / 1_000).toFixed(1)} s`;
 
@@ -148,6 +132,11 @@ export function dayName(day: string, now = new Date()) {
     month: 'short',
     day: 'numeric',
   });
+}
+
+/** Midnight at the start of the day so many days ago. */
+export function daysAgo(count: number, now = new Date()) {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - count);
 }
 
 /** The watch sends every half hour, so by now something is off. */

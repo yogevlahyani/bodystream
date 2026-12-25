@@ -57,9 +57,15 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 - `clock` is what to add to a watch time to get the server's time, or `null` while the watch doesn't know it yet.
 - Pieces arrive unevenly. To move smoothly, play a little behind the newest sample. `packages/live` does that.
 
+## The phone app
+
+- **Now:** your body in 3D, and a card for each metric. A green dot means that the value is from this moment. Without one it's the last value of today, with its time. The watch sends every sample only while this page is open.
+- **History:** a chart for each metric, for a day or a week. Touch a chart to read one place. Where there is no data, the chart stays empty. A day also has its labels, notes, phone use and what the server stored.
+- **Settings:** your watches, SparkyFitness, what this phone adds, and your account.
+
 ## Your body in 3D
 
-**Your body** in the phone app, or `https://YOUR-SERVER/body/` in a browser, shows a 3D body in your shape with what the watch measures at that moment. `https://YOUR-SERVER/body/?demo` shows it with made-up values, without a login.
+The first page of the phone app, or `https://YOUR-SERVER/body/` in a browser, shows a 3D body in your shape with what the watch measures at that moment. `https://YOUR-SERVER/body/?demo` shows it with made-up values, without a login.
 
 | Measured by the watch                                | Where you see it                                         |
 | ---------------------------------------------------- | -------------------------------------------------------- |
@@ -72,7 +78,7 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 **Only drawn:** the organs, the vessels, the breathing (always 14 a minute) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
 
 - **Your shape** comes from what you type: gender, height, weight, age and, if you know it, body fat. The body gets exactly that height, and a volume that fits your weight. It can't know your proportions or your face.
-- **From SparkyFitness:** connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) (1.8 or newer) in the phone app, and the body takes the newest weight, height and body fat from it each time you open it there. What SparkyFitness doesn't have stays as you typed it. Make a **Read-only** key for this. In a browser the body has the measures from the last time you opened it on the phone.
+- **From SparkyFitness:** connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) (1.8 or newer) in the phone app, and the body takes the newest weight, height and body fat from it each time you open the app. What SparkyFitness doesn't have stays as you typed it. Make a **Read-only** key for this. In a browser the body has the measures from the last time you opened it on the phone.
 - **Trained muscles** glow violet, by the working sets of the last 7 days in SparkyFitness, and the most from 10 sets on. It counts the main muscle of each exercise. Where they lie is a sketch. Only the phone app shows them, and this server never gets them. If your workouts come from Hevy, SparkyFitness has to have synced them first.
 - **Body fat** is calculated if you leave it empty, from the other four ([Deurenberg, 1991](https://pubmed.ncbi.nlm.nih.gov/2043597/)), give or take 4 points. It's too high for very muscular people. Other gets the male body and the male formula.
 - **The forearm** follows the watch if its crown points to the hand. The watch can't tell where the arm is, only how it's tilted.
@@ -129,7 +135,7 @@ Anyone can have an account, but each watch needs steps 1 to 4. The releases have
 
 ## What the phone can add
 
-All of this is off until you turn it on under **This phone** in the app (Android only). It uses the same clock as the watch.
+All of this is off until you turn it on under **Settings** in the app (Android only). It uses the same clock as the watch.
 
 | What      | What the server gets                                                                                      | Permission it needs                     |
 | --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
@@ -232,6 +238,10 @@ while blocks := requests.get(f"{URL}/v1/blocks", headers=me, params={"after": af
 ```
 
 `t` is Unix time in milliseconds. `GET /v1/blocks` gives up to 500 at a time and also takes `from` and `to`.
+
+### Averages
+
+`GET /v1/averages?from=…&to=…&every=15` gives every metric in rows of 15 minutes, up to 31 days and 400 rows at a time. `rows[i]` starts `i * every` minutes after `from`, and is `[average, lowest, highest]`, or `null` if there is no usable data. Steps have only a sum, and heart rate variability only one value. `whole` is the same for the whole time, and `waiting` counts files whose averages aren't made yet. The units are in [`minutes.ts`](apps/api/src/minutes.ts).
 
 ### Labels, for training a model
 

@@ -31,7 +31,7 @@ describeWithServer('with a server', () => {
     expect(refused.error?.message).toBe('Wrong sign-up code');
     const { error } = await auth.signUp.email({ ...person, name: 'x' }, { headers });
     expect(error).toBeNull();
-    expect(await getDays()).toEqual([]);
+    expect(await getDays(1)).toEqual([]);
 
     await expect(pairWatch('AAAA-AAAA')).rejects.toThrow('not right');
     const client = { client_id: 'watch' };
