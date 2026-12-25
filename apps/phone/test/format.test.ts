@@ -30,7 +30,10 @@ test('turns sample counts into recorded time, and keeps a line for what is missi
     { label: 'Fast light', value: null, times: [] },
     { label: 'Blood oxygen', value: '1 reading', times: [] },
   ]);
-  expect(lines.also).toEqual(['room light']);
+  expect(lines.also).toEqual([{ label: 'Room light', value: '60 readings', times: [] }]);
+  expect(dayLines(day({ pressure: 7_200 })).also).toEqual([
+    { label: 'Air pressure', value: '2 h 0 min', times: [] },
+  ]);
 });
 
 test("notices a watch without Samsung's sensors", () => {
