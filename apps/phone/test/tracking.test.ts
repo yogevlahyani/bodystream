@@ -122,6 +122,8 @@ test('signing out, or another account, drops everything on this phone', async ()
   await addPlace(me, 'Gym');
   expect(await getTracking('someone@example.com')).toMatchObject({ places: [], waiting: [] });
   expect(mockFile).toBeNull();
+  await addPlace(me, 'Gym');
+  await sendTracking('someone@example.com');
   await setPhoneUse(me, true);
   await forgetTracking();
   await sendTracking();

@@ -97,15 +97,19 @@ export function visit(place: Pick<Place, 'id' | 'name'> | null, now = Date.now()
 
 let sending: Promise<void> | undefined;
 
-/** Sends what is new. Android keeps phone use for some days, so this needs no hurry. */
-export function sendTracking(): Promise<void> {
-  sending ??= send().finally(() => {
+/**
+ * Sends what is new. Android keeps phone use for some days, so this needs no hurry. With `owner`,
+ * the account that is open now, it first drops what another account left here.
+ */
+export function sendTracking(owner?: string): Promise<void> {
+  sending ??= send(owner).finally(() => {
     sending = undefined;
   });
   return sending;
 }
 
-async function send() {
+async function send(owner?: string) {
+  if (owner) await getTracking(owner);
   const before = read();
   if (!before) return;
   const reads = before.phoneUse && phoneUse?.isAllowed();

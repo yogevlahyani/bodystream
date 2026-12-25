@@ -75,27 +75,30 @@ export function Home({ email }: { email: string }) {
 
   const trackedAt = useRef(0);
 
-  const load = useCallback(async (everything = false) => {
-    if (everything || Date.now() - trackedAt.current >= TRACK_EVERY) {
-      trackedAt.current = Date.now();
-      // What can't be sent now stays on the phone until the next time.
-      await sendTracking().catch(() => undefined);
-      setVersion((old) => old + 1);
-    }
-    try {
-      const [newDays, newDevices, newLabels] = await Promise.all([
-        getDays(),
-        getDevices(),
-        getLabels(),
-      ]);
-      setDays(newDays);
-      setDevices(active(newDevices));
-      setLabels(newLabels);
-      setProblem('');
-    } catch (error) {
-      setProblem(messageOf(error));
-    }
-  }, []);
+  const load = useCallback(
+    async (everything = false) => {
+      if (everything || Date.now() - trackedAt.current >= TRACK_EVERY) {
+        trackedAt.current = Date.now();
+        // What can't be sent now stays on the phone until the next time.
+        await sendTracking(email).catch(() => undefined);
+        setVersion((old) => old + 1);
+      }
+      try {
+        const [newDays, newDevices, newLabels] = await Promise.all([
+          getDays(),
+          getDevices(),
+          getLabels(),
+        ]);
+        setDays(newDays);
+        setDevices(active(newDevices));
+        setLabels(newLabels);
+        setProblem('');
+      } catch (error) {
+        setProblem(messageOf(error));
+      }
+    },
+    [email],
+  );
 
   // Everything again now and then, and the live values every 2 seconds, while the app is open.
   useEffect(() => {
