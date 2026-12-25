@@ -8,12 +8,13 @@ watch ── records, keeps blocks on the watch ──HTTPS──> server ──
 phone ── account, pairing, what arrived ─────────────────┘
 ```
 
-| Folder            | What                               | Made with                                                                                    |
-| ----------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| `apps/api`        | The server                         | NestJS, better-auth, Drizzle, Postgres, S3                                                   |
-| `apps/phone`      | Account, pairing, overview, delete | React Native (Expo)                                                                          |
-| `apps/watch`      | Records and uploads                | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
-| `packages/blocks` | The file format, read and checked  | TypeScript                                                                                   |
+| Folder            | What                                                             | Made with                                                                                    |
+| ----------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `apps/api`        | The server                                                       | NestJS, better-auth, Drizzle, Postgres, S3                                                   |
+| `apps/phone`      | Account, pairing, overview, delete                               | React Native (Expo)                                                                          |
+| `apps/watch`      | Records and uploads                                              | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
+| `packages/blocks` | The file format, read and checked                                | TypeScript                                                                                   |
+| `packages/live`   | Plays live samples smoothly, in the phone app and in the browser | TypeScript                                                                                   |
 
 ## What it records
 
@@ -54,7 +55,27 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 - `streams` has the new samples of each stream since the last message, oldest first. A sample is its time and then the columns from the table above, in that order. A missing value is `null`. A stream without new samples is left out, so don't expect all of them in each message.
 - Times are Unix milliseconds by the watch's clock, the same as in the recording. `sentAt` is when the watch sent the piece, by the same clock.
 - `clock` is what to add to a watch time to get the server's time, or `null` while the watch doesn't know it yet.
-- Pieces arrive unevenly. To move smoothly, play a little behind the newest sample. `apps/phone/src/samples.ts` does that.
+- Pieces arrive unevenly. To move smoothly, play a little behind the newest sample. `packages/live` does that.
+
+## Your body in 3D
+
+**Your body** in the phone app, or `https://YOUR-SERVER/body/` in a browser, shows a 3D body in your shape with what the watch measures at that moment. `https://YOUR-SERVER/body/?demo` shows it with made-up values, without a login.
+
+| Measured by the watch                                | Where you see it                                         |
+| ---------------------------------------------------- | -------------------------------------------------------- |
+| Heart rate, and each beat if the watch sends `beats` | The heart contracts and a pulse runs through the vessels |
+| Light signal (`ppg`)                                 | The wave, and the green light under the watch            |
+| Skin temperature                                     | The color of the skin around the watch, and only there   |
+| Acceleration                                         | Rings around the wrist, and how far the forearm is up    |
+| Room light                                           | How bright the skin is lit                               |
+
+**Only drawn:** the organs, the vessels, the breathing (always 14 a minute) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
+
+- **Your shape** comes from what you type: gender, height, weight, age and, if you know it, body fat. The body gets exactly that height, and a volume that fits your weight. It can't know your proportions or your face.
+- **Body fat** is calculated if you leave it empty, from the other four ([Deurenberg, 1991](https://pubmed.ncbi.nlm.nih.gov/2043597/)), give or take 4 points. It's too high for very muscular people. Other gets the male body and the male formula.
+- **The forearm** follows the watch if its crown points to the hand. The watch can't tell where the arm is, only how it's tilted.
+
+The page is `apps/api/browser` (three.js, no bundler). In the phone app it gets the values from the app, so your login never goes into the page. `scripts/make-body/make.py` made the models in `apps/api/public/body`.
 
 ## Run it on your computer
 
@@ -242,10 +263,11 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
 - **From apps:** an app signs in with OAuth, never with your password. Its token opens only `/mcp`, which only reads, and only your data. No app can register itself: the server accepts only those in `MCP_CLIENTS`, which is Claude unless you change it. `apps/api/test/mcp.test.ts` checks this.
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
 - **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.
+- **Your shape:** height, weight, age, gender and body fat are health data too. They go only to your own account, and never into a log.
 - **Deleting an account** removes its files and rows.
 - **A forgotten password:** the link goes only to the account's own email, works once and ends after an hour. The answer is the same whether the email has an account or not. An account gets at most 3 links an hour. See [Forgotten passwords](#forgotten-passwords).
 - **Blocks that wait on a watch** go to the account it is paired with at that moment. Upload before you hand the watch to someone else.
 
 ## License
 
-[MIT](LICENSE). Samsung's SDK is not part of this repo and has its own terms. This project has no connection to Samsung.
+[MIT](LICENSE), except the 3D models: the body is from MakeHuman (CC0) and the organs are from HuBMAP ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Credits](apps/api/public/body/CREDITS.md). Samsung's SDK is not part of this repo and has its own terms. This project has no connection to Samsung.

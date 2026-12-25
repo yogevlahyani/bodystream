@@ -1,4 +1,5 @@
-import { type LiveMessage, type Read, type Sample, Samples } from '../src/samples';
+import { expect, test } from 'vitest';
+import { type LiveMessage, type Read, type Sample, Samples } from './index.js';
 
 const first: Read = ([, value]) => value ?? null;
 const START = 1_766_600_000_000;
@@ -72,4 +73,24 @@ test('has nothing for a stream that never came, and keeps gaps as gaps', () => {
   ];
   samples.add({ watch: 'w', sentAt: START + 80, clock: 0, streams: { ppg } }, START + 80);
   expect(samples.line('ppg', first, 80, 3, START + 160)).toEqual([null, null, 3]);
+});
+
+test('streams that belong together can show the same moment', () => {
+  const samples = new Samples();
+  const ppg: Sample[] = Array.from({ length: 50 }, (_, i) => [START + i * 40, i]);
+  const beats: Sample[] = [
+    [START + 500, 800],
+    [START + 1_300, 800],
+  ];
+  samples.add(
+    { watch: 'w', sentAt: START + 2_000, clock: 0, streams: { ppg, beats } },
+    START + 2_000,
+  );
+  const now = START + 3_500;
+  // The wave is 2 s behind and the beats 1.5 s.
+  const moment = samples.moment(['ppg', 'beats', 'none'], now);
+  expect(moment).toBe(START + 1_500);
+  expect(samples.ages('beats', moment!)).toEqual([200, 1_000]);
+  expect(samples.line('ppg', first, 0, 1, now, START + 400)).toEqual([10]);
+  expect(samples.moment(['none'], now)).toBeNull();
 });

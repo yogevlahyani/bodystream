@@ -23,13 +23,14 @@ import {
   liveLines,
   megabytes,
 } from './format';
+import { BodyCard } from './Body';
 import { Labels } from './Labels';
 import { PhoneDay } from './PhoneDay';
 import { ThisPhone } from './ThisPhone';
 import { endVisit, forgetTracking, sendTracking } from './tracking';
 import { RealTime } from './RealTime';
 import { useLive } from './liveStream';
-import type { Samples } from './samples';
+import type { Samples } from '@bodystream/live';
 import {
   Button,
   Card,
@@ -201,6 +202,8 @@ export function Home({ email }: { email: string }) {
           onRemove={() => confirmRemove(device)}
         />
       ))}
+
+      {paired && <BodyCard live={live} />}
 
       {paired && days?.length === 0 && (
         <Quiet>No data yet. Press Record on the watch. It sends every half hour.</Quiet>

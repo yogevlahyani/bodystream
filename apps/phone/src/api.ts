@@ -154,3 +154,14 @@ export async function pairWatch(code: string): Promise<void> {
   const approved = await auth.device.approve({ userCode: code });
   if (approved.error) throw new Error('That code is not right, or it ran out');
 }
+
+/** What the page with the 3D body knows about someone's shape. */
+export type Shape = Record<string, string | number | null>;
+
+export async function getShape(): Promise<Shape | null> {
+  return ((await (await call('/v1/body')).json()) as { shape: Shape | null }).shape;
+}
+
+export const saveShape = async (shape: Shape): Promise<void> => {
+  await call('/v1/body', 'PUT', shape);
+};

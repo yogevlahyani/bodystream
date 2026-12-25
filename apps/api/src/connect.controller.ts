@@ -32,6 +32,7 @@ const HOME = page(
   <p id="sent" role="status"></p>
 </form>
 <section id="connections" hidden>
+  <p><a href="/body/">See your body in 3D</a>, with what your watch measures now.</p>
   <p>These apps can read your data. Disconnecting works at once.</p>
   <ul></ul>
   <button id="sign-out" class="quiet">Sign out</button>

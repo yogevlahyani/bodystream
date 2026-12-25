@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { serverAhead } from './api';
 import { liveLines, seconds } from './format';
-import type { Read, Samples } from './samples';
+import type { Read, Samples } from '@bodystream/live';
 import { Group, Inside, Row, Small, wave } from './ui';
 
 const FRAME_MILLIS = 50;
