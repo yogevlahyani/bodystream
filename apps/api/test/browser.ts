@@ -63,6 +63,7 @@ export async function openBrowser(command: string) {
   };
   return {
     open: (url: string) => send('Page.navigate', { url }),
+    shot: () => send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }),
     /** Runs in every page before its own scripts. */
     before: async (source: string) => {
       await send('Page.enable');
