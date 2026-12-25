@@ -147,4 +147,36 @@ class CoreTest {
             http.stop(0)
         }
     }
+
+    @Test
+    fun `labels survive a restart, and wait until the server has them`() {
+        val file = File(dir, "labels.json")
+        Labels(file).start("Walk", now)
+        val started = Labels(file).waiting().single()
+        assertEquals(Label(started.id, "Walk", now, null), started)
+
+        val labels = Labels(file)
+        labels.sent(listOf(started))
+        assertEquals(emptyList(), labels.waiting())
+        assertEquals(started, Labels(file).running(now + 1))
+
+        labels.end(now + 60_000)
+        // An answer that comes late was about the label before it ended.
+        labels.sent(listOf(started))
+        assertEquals(listOf(started.copy(endsAt = now + 60_000)), Labels(file).waiting())
+        labels.sent(labels.waiting())
+        assertEquals("[]", file.readText())
+    }
+
+    @Test
+    fun `a new label ends the one before, and a forgotten one stays without an end`() {
+        val labels = Labels(File(dir, "labels.json"))
+        labels.start("Walk", now)
+        labels.start(null, now + 60_000)
+        assertEquals(listOf(now + 60_000, null), labels.waiting().map { it.endsAt })
+        val muchLater = now + 60_000 + Labels.LONGEST_MILLIS
+        assertEquals(null, labels.running(muchLater))
+        labels.end(muchLater)
+        assertEquals(listOf(now + 60_000, null), labels.waiting().map { it.endsAt })
+    }
 }

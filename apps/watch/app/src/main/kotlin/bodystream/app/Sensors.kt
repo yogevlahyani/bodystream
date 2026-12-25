@@ -24,6 +24,13 @@ object Streams {
     val steps = Stream("steps", "since_boot" to INT)
     val worn = Stream("worn", "on_wrist" to INT)
 
+    /** The watch itself, on every change. Without it, a full battery can look like a good night. */
+    val watch = Stream(
+        "watch",
+        "battery_percent" to INT, "charging" to INT, "screen_on" to INT, "power_saving" to INT,
+        "battery_celsius" to FLOAT,
+    )
+
     // 30 seconds, when the person asks
     val ecg = Stream("ecg", "mv" to FLOAT, "ppg_green" to INT, "lead_off" to INT, "seq" to INT)
     val ppgFast = Stream(

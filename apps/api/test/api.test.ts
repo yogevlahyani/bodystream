@@ -46,6 +46,9 @@ describe('accounts', () => {
     ['get', '/v1/blocks'],
     ['get', '/v1/blocks/1'],
     ['get', '/v1/days'],
+    ['get', '/v1/live'],
+    ['get', '/v1/labels'],
+    ['put', '/v1/labels/7b0f9a52-3f0e-4c1e-9d7e-2f4b8f0c6a11'],
   ] as const)('%s %s needs a login', async (method, path) => {
     await app.http[method](path).expect(401);
   });
@@ -191,6 +194,96 @@ test('days are counted in the time zone that is asked for', async () => {
   await app.http.get('/v1/days?tz=Moon/Base').set(user).expect(400);
 });
 
+test('says when each stream recorded, and joins blocks that follow each other', async () => {
+  const user = await newUser(app, 'times@example.com');
+  const device = await newDevice(app, user);
+  const start = Date.UTC(new Date().getUTCFullYear(), 0, 1) + 86_400_000 * 2;
+  const at = Math.max(start, now - 86_400_000);
+  const noon = new Date(at).setUTCHours(12, 0, 0, 0);
+  await upload(app, device, 0, sampleBlock(noon, 50)).expect(201);
+  await upload(app, device, 1, sampleBlock(noon + 60_000, 50)).expect(201);
+  await upload(app, device, 2, sampleBlock(noon + 3_600_000, 50)).expect(201);
+  const { body } = await app.http.get('/v1/days').set(user).expect(200);
+  expect(body[0].recordings.ppg).toEqual([
+    { from: noon + 3_600_000, to: noon + 3_600_000 + 49 * 40, count: 50 },
+    { from: noon, to: noon + 60_000 + 49 * 40, count: 100 },
+  ]);
+});
+
+describe('labels and live values', () => {
+  const id = '7b0f9a52-3f0e-4c1e-9d7e-2f4b8f0c6a11';
+  const startsAt = new Date(now - 600_000).toISOString();
+  const endsAt = new Date(now - 300_000).toISOString();
+  let user: Record<string, string>;
+  let device: { id: string; token: string };
+  const report = (labels: object[] = [], more: object = {}) =>
+    app.http
+      .post(`/v1/watch/${device.id}`)
+      .set({ Authorization: `Bearer ${device.token}` })
+      .send({ recording: true, problem: null, values: { heart_rate: [61, 1] }, labels, ...more });
+  const labels = async () => (await app.http.get('/v1/labels').set(user).expect(200)).body.labels;
+
+  beforeAll(async () => {
+    user = await newUser(app, 'labels@example.com');
+    device = await newDevice(app, user);
+  });
+
+  test('a label from the watch gets its name on the phone and its end from the watch', async () => {
+    const started = { id, name: null, startsAt, endsAt: null };
+    await report([started]).expect(200, { watched: false, names: [] });
+    await report([started]).expect(200);
+    expect(await labels()).toEqual([started]);
+
+    await app.http
+      .put(`/v1/labels/${id}`)
+      .set(user)
+      .send({ name: 'Gym set', startsAt, endsAt: null })
+      .expect(200);
+    const { body } = await report([{ ...started, endsAt }]).expect(200);
+    expect(body.names).toEqual(['Gym set']);
+    expect(await labels()).toEqual([{ id, name: 'Gym set', startsAt, endsAt }]);
+  });
+
+  test('what the phone changed stays, also when the watch sends the label again', async () => {
+    const earlier = new Date(now - 400_000).toISOString();
+    const change = { name: 'Walk', startsAt, endsAt: earlier };
+    await app.http.put(`/v1/labels/${id}`).set(user).send(change).expect(200);
+    await report([{ id, name: null, startsAt, endsAt }]).expect(200);
+    expect(await labels()).toEqual([{ id, ...change }]);
+
+    await app.http.delete(`/v1/labels/${id}`).set(user).expect(204);
+    await report([{ id, name: 'Walk', startsAt, endsAt }]).expect(200);
+    expect(await labels()).toEqual([]);
+    await app.http.put(`/v1/labels/${id}`).set(user).send(change).expect(404);
+  });
+
+  test('finds the labels that touch a time, and refuses an end before the start', async () => {
+    const other = '0c0a5a3e-6d58-4f0f-8a43-0a3d2f3a9c55';
+    const url = `/v1/labels/${other}`;
+    await app.http.put(url).set(user).send({ name: 'Set', startsAt, endsAt }).expect(200);
+    const during = { from: new Date(now - 400_000).toISOString() };
+    const after = { from: new Date(now - 200_000).toISOString() };
+    const find = (query: object) => app.http.get('/v1/labels').query(query).set(user).expect(200);
+    expect((await find(during)).body.labels).toHaveLength(1);
+    expect((await find(after)).body.labels).toHaveLength(0);
+    await app.http
+      .put(url)
+      .set(user)
+      .send({ name: 'Set', startsAt: endsAt, endsAt: startsAt })
+      .expect(400);
+  });
+
+  test('the watch hurries only while the phone looks', async () => {
+    expect((await report().expect(200)).body.watched).toBe(false);
+    const { body } = await app.http.get('/v1/live').set(user).expect(200);
+    expect(body.watches).toMatchObject([
+      { id: device.id, recording: true, problem: null, values: { heart_rate: [61, 1] } },
+    ]);
+    expect((await report().expect(200)).body.watched).toBe(true);
+    await report([], { values: { heart_rate: 'fast' } }).expect(400);
+  });
+});
+
 describe('two people on one server', () => {
   let ana: Record<string, string>;
   let ben: Record<string, string>;
@@ -215,6 +308,27 @@ describe('two people on one server', () => {
     expect(devices.map((d: { name: string }) => d.name)).toEqual(["Ben's watch"]);
     await app.http.get(`/v1/blocks/${anaBlock}`).set(ben).expect(404);
     await app.http.get(`/v1/blocks/${anaBlock}`).set(ana).expect(200);
+  });
+
+  test("Ben can't see, change or remove Ana's labels, not even through a watch", async () => {
+    const id = 'd5f3a1a0-9c1b-4a57-8f53-1b0c7d1e2f30';
+    const mine = { name: 'Walk', startsAt: new Date(now).toISOString(), endsAt: null };
+    await app.http.put(`/v1/labels/${id}`).set(ana).send(mine).expect(200);
+    expect((await app.http.get('/v1/labels').set(ben).expect(200)).body.labels).toEqual([]);
+    expect((await app.http.get('/v1/live').set(ben).expect(200)).body.watches).toEqual([]);
+    const theirs = { ...mine, name: 'Mine now', endsAt: new Date(now + 1).toISOString() };
+    await app.http.put(`/v1/labels/${id}`).set(ben).send(theirs).expect(404);
+    await app.http.delete(`/v1/labels/${id}`).set(ben).expect(404);
+    const report = { recording: true, problem: null, values: {}, labels: [{ id, ...theirs }] };
+    const post = (device: { id: string }) =>
+      app.http
+        .post(`/v1/watch/${device.id}`)
+        .set({ Authorization: `Bearer ${benDevice.token}` })
+        .send(report);
+    await post(anaDevice).expect(401);
+    expect((await post(benDevice).expect(200)).body.names).toEqual([]);
+    const { body } = await app.http.get('/v1/labels').set(ana).expect(200);
+    expect(body.labels).toEqual([{ id, ...mine }]);
   });
 
   test("Ben can't remove Ana's watch or write into it", async () => {

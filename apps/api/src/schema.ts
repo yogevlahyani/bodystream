@@ -97,6 +97,14 @@ export const deviceCode = pgTable('device_code', {
 
 // --- our tables ---
 
+export interface Live {
+  recording: boolean;
+  /** Why a sensor gives nothing, in words for the person. */
+  problem: string | null;
+  /** The newest sample of each stream, without its time. */
+  values: Record<string, number[]>;
+}
+
 export const device = pgTable(
   'device',
   {
@@ -111,6 +119,11 @@ export const device = pgTable(
     tokenHash: bytea('token_hash').notNull().unique(),
     createdAt: time('created_at').notNull().defaultNow(),
     lastSeenAt: time('last_seen_at'),
+    /** What the watch last said about itself, and when. */
+    live: jsonb('live').$type<Live>(),
+    liveAt: time('live_at'),
+    /** Until then somebody has the phone app open, so the watch reports every few seconds. */
+    watchedUntil: time('watched_until'),
     revokedAt: time('revoked_at'),
   },
   (t) => [index().on(t.userId), unique('device_id_user_id').on(t.id, t.userId)],
@@ -143,4 +156,24 @@ export const block = pgTable(
       foreignColumns: [device.id, device.userId],
     }).onDelete('cascade'),
   ],
+);
+
+/** What someone was doing, from when to when, on the same clock as the samples. */
+export const label = pgTable(
+  'label',
+  {
+    /** Made by the watch or the phone, so sending it twice makes one label. */
+    id: uuid('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** Null until someone names it on the phone. */
+    name: text('name'),
+    startsAt: time('starts_at').notNull(),
+    /** Null while it runs, or when nobody pressed the end. */
+    endsAt: time('ends_at'),
+    /** Kept as an empty row, so that the watch can't bring it back with a late end. */
+    deleted: boolean('deleted').notNull().default(false),
+  },
+  (t) => [index().on(t.userId, t.startsAt)],
 );

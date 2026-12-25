@@ -1,5 +1,5 @@
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import * as api from '../src/api';
 import { auth } from '../src/auth';
 import { Home } from '../src/Home';
@@ -18,15 +18,25 @@ const watch = {
   revokedAt: null,
 };
 
+const night = +new Date(2026, 11, 25, 0, 30);
+
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
   mocked.getDevices.mockResolvedValue([
     watch,
     { ...watch, id: 'old', name: 'Old', revokedAt: 'x' },
   ]);
   mocked.getDays.mockResolvedValue([
-    { day: '2026-12-25', bytes: 21_400_000, streams: { ppg: 25 * 3600 * 8 } },
+    {
+      day: '2026-12-25',
+      bytes: 21_400_000,
+      streams: { ppg: 25 * 3600 * 8 },
+      recordings: { ppg: [{ from: night, to: night + 8 * 3_600_000, count: 25 * 3600 * 8 }] },
+    },
   ]);
+  mocked.getLabels.mockResolvedValue([]);
+  mocked.getLive.mockResolvedValue([]);
 });
 
 test('shows what arrived, what is missing, and the watches that can still send', async () => {
@@ -39,8 +49,59 @@ test('shows what arrived, what is missing, and the watches that can still send',
   expect(screen.queryByText(/Only movement sensors/)).toBeNull();
 });
 
+test('opens a sensor to show when it recorded', async () => {
+  const user = userEvent.setup();
+  await render(<Home email="me@example.com" />);
+  await user.press(await screen.findByRole('button', { name: /^Light signal/ }));
+  expect(screen.getByText('00:30 – 08:30')).toBeTruthy();
+});
+
+test('shows live values, and why a sensor is silent', async () => {
+  mocked.getLive.mockResolvedValue([
+    {
+      id: 'watch-1',
+      ageSeconds: 1,
+      recording: true,
+      problem: 'Turn on developer mode',
+      values: { heart_rate: [61, 1] },
+    },
+  ]);
+  await render(<Home email="me@example.com" />);
+  expect(await screen.findByText('Live')).toBeTruthy();
+  expect(screen.getByLabelText('Heart rate: 61 bpm')).toBeTruthy();
+  expect(screen.getByText(/Turn on developer mode/)).toBeTruthy();
+});
+
+test('adds a label, and gives one from the watch its name', async () => {
+  const startsAt = new Date(2026, 11, 25, 7, 5, 9, 250).toISOString();
+  const endsAt = new Date(2026, 11, 25, 7, 25).toISOString();
+  const unnamed = { id: 'label-1', name: null, startsAt, endsAt };
+  mocked.getLabels.mockResolvedValue([unnamed]);
+  const user = userEvent.setup();
+  await render(<Home email="me@example.com" />);
+
+  await user.press(await screen.findByRole('button', { name: /^No name yet/ }));
+  await user.type(screen.getByLabelText('What was it?'), 'Walk');
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(mocked.saveLabel).toHaveBeenCalledWith({ ...unnamed, name: 'Walk' });
+
+  await user.press(await screen.findByRole('button', { name: 'Add a label' }));
+  await user.type(screen.getByLabelText('What was it?'), 'Nap');
+  await user.type(screen.getByLabelText('Start'), '23:50');
+  await user.type(screen.getByLabelText('End'), '0:20');
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(mocked.saveLabel).toHaveBeenLastCalledWith({
+    id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    name: 'Nap',
+    startsAt: new Date(2026, 11, 25, 23, 50).toISOString(),
+    endsAt: new Date(2026, 11, 26, 0, 20).toISOString(),
+  });
+});
+
 test('says so when only the movement sensors came through', async () => {
-  mocked.getDays.mockResolvedValue([{ day: '2026-12-25', bytes: 9, streams: { gyroscope: 900 } }]);
+  mocked.getDays.mockResolvedValue([
+    { day: '2026-12-25', bytes: 9, streams: { gyroscope: 900 }, recordings: {} },
+  ]);
   await render(<Home email="me@example.com" />);
   expect(await screen.findByText(/Only movement sensors/)).toBeTruthy();
 });
@@ -75,7 +136,8 @@ test('removes a watch only after asking', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const user = userEvent.setup();
   await render(<Home email="me@example.com" />);
-  await user.press(await screen.findByRole('button', { name: 'Remove' }));
+  await user.press(await screen.findByRole('button', { name: 'Manage' }));
+  await user.press(screen.getByRole('button', { name: 'Remove this watch' }));
   expect(mocked.removeDevice).not.toHaveBeenCalled();
   mocked.removeDevice.mockResolvedValueOnce();
   alert.mock.calls[0]![2]![1]!.onPress!();

@@ -1,47 +1,122 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
-import { type Day, type Device, getDays, getDevices, pairWatch, removeDevice } from './api';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Alert, AppState, RefreshControl } from 'react-native';
+import {
+  type Day,
+  type Device,
+  getDays,
+  getDevices,
+  getLabels,
+  getLive,
+  type Label,
+  type Live,
+  pairWatch,
+  removeDevice,
+} from './api';
 import { auth, getServer } from './auth';
-import { ago, dayLines, dayName, lacksBodySensors, megabytes } from './format';
+import {
+  ago,
+  dayLines,
+  dayName,
+  dayOf,
+  lacksBodySensors,
+  type Line,
+  liveLines,
+  megabytes,
+} from './format';
+import { Labels } from './Labels';
 import {
   Button,
   Card,
   Field,
   Group,
   Heading,
+  Inside,
+  LiveMark,
   Notice,
   Problem,
   Quiet,
   Row,
   Screen,
   Side,
+  Small,
   TitleBar,
 } from './ui';
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/** A watch that reported this recently shows its values as they are now. */
+const LIVE_SECONDS = 8;
+const LIVE_EVERY = 2_000;
+const REST_EVERY = 10_000;
+
 const active = (devices: Device[]) => devices.filter((device) => !device.revokedAt);
+
+/** A label can be there before the first data of the day. */
+function withToday(days: Day[], labels: Label[]) {
+  const today = dayOf(new Date());
+  const labelled = labels.some(({ startsAt }) => dayOf(new Date(startsAt)) === today);
+  if (!labelled || days.some(({ day }) => day === today)) return days;
+  return [{ day: today, bytes: 0, streams: {}, recordings: {} }, ...days];
+}
 
 export function Home({ email }: { email: string }) {
   const [days, setDays] = useState<Day[]>();
   const [devices, setDevices] = useState<Device[]>();
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [live, setLive] = useState<Live[]>([]);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [newDays, newDevices] = await Promise.all([getDays(), getDevices()]);
+      const [newDays, newDevices, newLabels] = await Promise.all([
+        getDays(),
+        getDevices(),
+        getLabels(),
+      ]);
       setDays(newDays);
       setDevices(active(newDevices));
+      setLabels(newLabels);
       setProblem('');
     } catch (error) {
       setProblem(messageOf(error));
     }
   }, []);
 
+  // Everything again now and then, and the live values every 2 seconds, while the app is open.
   useEffect(() => {
-    void load();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let loadedAt = 0;
+    let round = 0;
+    const tick = async (mine: number) => {
+      if (Date.now() - loadedAt >= REST_EVERY) {
+        loadedAt = Date.now();
+        await load();
+      }
+      // A failure here is no news: the values just stop being live.
+      const now = await getLive().catch((): Live[] => []);
+      if (mine !== round) return;
+      setLive(now);
+      timer = setTimeout(() => void tick(mine), LIVE_EVERY);
+    };
+    const start = () => void tick(++round);
+    const stop = () => {
+      round++;
+      clearTimeout(timer);
+    };
+    start();
+    const subscription = AppState.addEventListener('change', (state) => {
+      stop();
+      if (state === 'active') {
+        loadedAt = 0;
+        start();
+      }
+    });
+    return () => {
+      stop();
+      subscription.remove();
+    };
   }, [load]);
 
   const refresh = async () => {
@@ -66,6 +141,8 @@ export function Home({ email }: { email: string }) {
 
   const paired = devices !== undefined && devices.length > 0;
   const latest = days?.[0];
+  // The watch itself says what is wrong, or the heart rate has started to come in.
+  const explained = live.some(({ problem, values }) => problem || values['heart_rate']);
   // The watch asks every few seconds whether it was let in, and only then is it in the list.
   const waitForWatch = async () => {
     const known = devices?.map((device) => device.id) ?? [];
@@ -96,25 +173,25 @@ export function Home({ email }: { email: string }) {
         <Pair onPaired={waitForWatch} {...(adding && { onCancel: () => setAdding(false) })} />
       )}
       {devices?.map((device) => (
-        <Card key={device.id}>
-          <Side end={<Button kind="danger" label="Remove" onPress={() => confirmRemove(device)} />}>
-            <Heading>{device.name}</Heading>
-            <Quiet>{ago(device.lastSeenAt)}</Quiet>
-          </Side>
-        </Card>
+        <WatchCard
+          key={device.id}
+          device={device}
+          live={live.find(({ id }) => id === device.id)}
+          onRemove={() => confirmRemove(device)}
+        />
       ))}
 
       {paired && days?.length === 0 && (
         <Quiet>No data yet. Press Record on the watch. It sends every half hour.</Quiet>
       )}
-      {latest && lacksBodySensors(latest) && (
+      {latest && lacksBodySensors(latest) && !explained && (
         <Notice>
           Only movement sensors came through. Heart, light, skin temperature, ECG and oxygen need
           Samsung's developer mode on the watch. Press Record there and see what it says.
         </Notice>
       )}
-      {days?.map((day) => (
-        <DayCard key={day.day} day={day} />
+      {withToday(days ?? [], labels).map((day) => (
+        <DayCard key={day.day} day={day} labels={labels} onChange={load} />
       ))}
 
       <Account email={email} />
@@ -122,21 +199,79 @@ export function Home({ email }: { email: string }) {
   );
 }
 
-function DayCard({ day }: { day: Day }) {
+function WatchCard({
+  device,
+  live,
+  onRemove,
+}: {
+  device: Device;
+  live: Live | undefined;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const isLive = live !== undefined && live.recording && live.ageSeconds < LIVE_SECONDS;
+  const state = () => {
+    if (!live || live.ageSeconds > 300) return ago(device.lastSeenAt);
+    if (!live.recording) return 'Not recording';
+    return isLive ? 'Recording' : 'Recording. Live values start within a minute.';
+  };
+  return (
+    <Card>
+      <Side end={isLive ? <LiveMark /> : null}>
+        <Heading>{device.name}</Heading>
+        <Quiet>{state()}</Quiet>
+      </Side>
+      {live?.problem && <Notice>The watch says: {live.problem}</Notice>}
+      {isLive && liveLines(live.values).map((line) => <Row key={line.label} {...line} />)}
+      {open ? (
+        <Button kind="danger" label="Remove this watch" onPress={onRemove} />
+      ) : (
+        <Button kind="plain" label="Manage" onPress={() => setOpen(true)} />
+      )}
+    </Card>
+  );
+}
+
+function DayCard({
+  day,
+  labels,
+  onChange,
+}: {
+  day: Day;
+  labels: Label[];
+  onChange: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState<string>();
   const { allDay, measured, also } = dayLines(day);
+  const row = ({ label, value, times }: Line) => (
+    <Fragment key={label}>
+      <Row
+        label={label}
+        value={value}
+        open={open === label}
+        {...(times.length > 0 && {
+          onPress: () => setOpen(open === label ? undefined : label),
+        })}
+      />
+      {open === label && (
+        <Inside>
+          {times.map(({ at, length }, i) => (
+            <Small key={i} start={at} end={length} />
+          ))}
+        </Inside>
+      )}
+    </Fragment>
+  );
   return (
     <Card>
       <Side end={<Quiet>{megabytes(day.bytes)}</Quiet>}>
         <Heading>{dayName(day.day)}</Heading>
       </Side>
-      <Group>All day, how much was recorded</Group>
-      {allDay.map((line) => (
-        <Row key={line.label} {...line} />
-      ))}
+      <Labels day={day.day} labels={labels} onChange={onChange} />
+      <Group>Recorded all day</Group>
+      {allDay.map(row)}
       <Group>Only when you measure it on the watch</Group>
-      {measured.map((line) => (
-        <Row key={line.label} {...line} />
-      ))}
+      {measured.map(row)}
       {also.length > 0 && <Quiet>Also stored: {also.join(', ')}.</Quiet>}
     </Card>
   );

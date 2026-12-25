@@ -26,9 +26,10 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             if (uploadAll(spool(applicationContext), Server(BuildConfig.SERVER_URL), registration)) {
                 settings.lastUpload = System.currentTimeMillis()
                 settings.uploadProblem = null
+                // After the recordings, so that a problem here can never hold them back.
+                report(applicationContext)
             } else {
-                settings.registration = null
-                settings.uploadProblem = "This watch was removed from the account. Pair it again."
+                settings.unpair()
             }
             Result.success()
         } catch (e: IOException) {

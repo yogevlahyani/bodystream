@@ -1,9 +1,11 @@
-import type { Day } from './api';
+import type { Day, Label, Recording } from './api';
 
 /** One line of a day. Without a value, nothing of it arrived. */
 export interface Line {
   label: string;
   value: string | null;
+  /** When it was recorded, newest first. */
+  times: { at: string; length: string }[];
 }
 
 type Kind = [stream: string, label: string, perSecond: number];
@@ -24,6 +26,7 @@ const ALSO: Record<string, string> = {
   pressure: 'air pressure',
   light: 'room light',
   steps: 'steps',
+  watch: 'battery and screen of the watch',
   worn: 'on or off the wrist',
 };
 
@@ -34,28 +37,83 @@ export function duration(seconds: number) {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
-const count = (n: number | undefined, one: string) =>
-  n ? `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}` : null;
+const readings = (n: number) => `${n.toLocaleString('en-US')} reading${n === 1 ? '' : 's'}`;
 
 /** What the watch records all day, and what it records only when someone presses the button. */
-export function dayLines({ streams }: Day) {
-  const time = ([stream, label, perSecond]: Kind): Line => ({
+export function dayLines({ streams, recordings }: Day) {
+  const line = (stream: string, label: string, amount: (count: number) => string): Line => ({
     label,
-    value: streams[stream] ? duration(streams[stream] / perSecond) : null,
+    value: streams[stream] ? amount(streams[stream]) : null,
+    times: (recordings[stream] ?? []).map(({ from, to, count }: Recording) => ({
+      at: clock(from) === clock(to) ? clock(from) : `${clock(from)} – ${clock(to)}`,
+      length: amount(count),
+    })),
   });
-  const allDay: Line[] = [
+  const time = ([stream, label, perSecond]: Kind) =>
+    line(stream, label, (count) => duration(count / perSecond));
+  const allDay = [
     ...HEART.map(time),
-    { label: 'Skin temperature', value: count(streams['skin_temperature'], 'reading') },
+    line('skin_temperature', 'Skin temperature', readings),
     time(['gyroscope', 'Rotation', 25]),
   ];
-  const measured: Line[] = [
-    ...MEASURED.map(time),
-    { label: 'Blood oxygen', value: count(streams['oxygen'], 'reading') },
-  ];
+  const measured = [...MEASURED.map(time), line('oxygen', 'Blood oxygen', readings)];
   const also = Object.keys(ALSO)
     .filter((stream) => streams[stream])
     .map((stream) => ALSO[stream]!);
   return { allDay, measured, also };
+}
+
+/** The newest values in words. A stream without a sensible value is left out. */
+export function liveLines(values: Record<string, number[]>): { label: string; value: string }[] {
+  const show = (stream: string, label: string, words: (v: number[]) => string | null) => {
+    const value = values[stream] && words(values[stream]);
+    return value ? [{ label, value }] : [];
+  };
+  const size = (v: number[]) => Math.hypot(...v);
+  return [
+    ...show('heart_rate', 'Heart rate', ([bpm]) => (bpm ? `${bpm} bpm` : 'Measuring')),
+    ...show('skin_temperature', 'Skin temperature', ([t]) => (t ? `${t.toFixed(1)} °C` : null)),
+    ...show('ppg', 'Light signal', ([green]) => green!.toLocaleString('en-US')),
+    // Samsung counts 4,096 for the pull of the earth.
+    ...show('accelerometer', 'Movement', (v) => `${(size(v) / 4_096).toFixed(2)} g`),
+    ...show('gyroscope', 'Rotation', (v) => `${Math.round((size(v) * 180) / Math.PI)} °/s`),
+    ...show('light', 'Room light', ([lux]) => `${Math.round(lux!)} lux`),
+    ...show('pressure', 'Air pressure', ([hpa]) => `${Math.round(hpa!)} hPa`),
+  ];
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** 07:05, or 07:05:09. */
+export function clock(at: number | string, seconds = false) {
+  const date = new Date(at);
+  const minutes = `${two(date.getHours())}:${two(date.getMinutes())}`;
+  return seconds ? `${minutes}:${two(date.getSeconds())}` : minutes;
+}
+
+/** The moment on that day when the clock shows this, or null if it isn't a time. */
+export function parseClock(day: string, typed: string) {
+  const found = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(typed.trim());
+  if (!found) return null;
+  const [hours, minutes, seconds] = [found[1], found[2], found[3] ?? 0].map(Number);
+  if (hours! > 23 || minutes! > 59 || seconds! > 59) return null;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year!, month! - 1, date, hours, minutes, seconds);
+}
+
+/** The watch gives up on a label after this long too. */
+const LONGEST = 12 * 3_600_000;
+
+export const isRunning = ({ startsAt, endsAt }: Label, now = Date.now()) =>
+  endsAt === null && now - Date.parse(startsAt) < LONGEST;
+
+export function labelTime(label: Label) {
+  const from = clock(label.startsAt);
+  if (label.endsAt) {
+    const seconds = (Date.parse(label.endsAt) - Date.parse(label.startsAt)) / 1_000;
+    return `${from} – ${clock(label.endsAt)}, ${duration(seconds)}`;
+  }
+  return isRunning(label) ? `${from} – now` : `${from}, no end`;
 }
 
 /** True if data came in, but none from the sensors that need Samsung's SDK. */
@@ -67,10 +125,8 @@ export const megabytes = (bytes: number) =>
   bytes < 100_000 ? `${Math.ceil(bytes / 1_000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 /** A calendar day as YYYY-MM-DD, on this phone's clock. */
-const dayOf = (date: Date) =>
-  [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((n) => String(n).padStart(2, '0'))
-    .join('-');
+export const dayOf = (date: Date) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(two).join('-');
 
 export function dayName(day: string, now = new Date()) {
   if (day === dayOf(now)) return 'Today';

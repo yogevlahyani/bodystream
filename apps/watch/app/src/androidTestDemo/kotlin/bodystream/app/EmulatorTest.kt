@@ -107,12 +107,21 @@ class EmulatorTest {
 
             app.press("Record")
             app.waitForText(Regex("60 bpm"))
+            call("GET", "/v1/live")
+            app.press("Label")
+            app.press("Something else")
+            app.waitForText(Regex("End label"))
             app.press("ECG")
             app.waitForText(Regex("ECG: saved"), seconds = 45)
+            val watch = JSONObject(call("GET", "/v1/live").first).getJSONArray("watches").getJSONObject(0)
+            assertTrue("$watch", watch.getJSONObject("values").getJSONArray("heart_rate").getInt(0) == 60)
             app.press("Stop")
             app.waitForText(Regex("Not recording"))
             app.waitForText(Regex("Sent "), seconds = 60)
         }
+
+        val label = JSONObject(call("GET", "/v1/labels").first).getJSONArray("labels").getJSONObject(0)
+        assertTrue("$label", label.isNull("name") && !label.isNull("endsAt"))
 
         val blocks = JSONObject(call("GET", "/v1/blocks").first).getJSONArray("blocks")
         val counts = mutableMapOf<String, Int>()
@@ -126,5 +135,6 @@ class EmulatorTest {
         assertTrue("$counts", counts.getValue("ppg") > 25 * 25)
         assertTrue("$counts", counts.getValue("ecg") > 500 * 25)
         assertTrue("$counts", counts.getValue("heart_rate") > 25)
+        assertTrue("$counts", counts.getValue("watch") > 0)
     }
 }

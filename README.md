@@ -28,6 +28,7 @@ phone ── account, pairing, what arrived ────────────
 | `magnetometer`      | 5 Hz                           | x, y, z in µT                                                                              | Android |
 | `pressure`, `light` | 1 Hz                           | hPa, lux                                                                                   | Android |
 | `steps`, `worn`     | on change                      | steps since the watch started; 1 on the wrist, 0 off                                       | Android |
+| `watch`             | on change                      | battery in %, charging, screen on, power saving (1 or 0 each), battery in °C               | Android |
 | `ecg`               | 500 Hz, 30 s when you press it | mV, green light, lead off (0 = finger on the button), sequence                             | Samsung |
 | `ppg_100hz`         | 100 Hz, 30 s when you press it | as `ppg`                                                                                   | Samsung |
 | `oxygen`            | 30 s when you press it         | SpO₂ %, bpm, status (2 = done)                                                             | Samsung |
@@ -80,7 +81,9 @@ To update the watch app, `git pull` and do step 4 again.
 
 ![The watch app: pairing code, recording, an ECG and the settings](docs/watch.png)
 
-If a sensor gives nothing, the watch says why under **Recording**.
+If a sensor gives nothing, the watch says why under **Recording**, and so does the phone.
+
+While the phone app is open, the watch sends its newest values every 3 seconds. Otherwise it asks once a minute whether anyone is looking, and sends the recordings every half hour.
 
 Anyone can have an account, but each watch needs steps 1 to 4. The releases have no watch app, because Samsung has to approve and sign off an app with its SDK before anyone hands it out.
 
@@ -135,6 +138,29 @@ while blocks := requests.get(f"{URL}/v1/blocks", headers=me, params={"after": af
 ```
 
 `t` is Unix time in milliseconds. `GET /v1/blocks` gives up to 500 at a time and also takes `from` and `to`.
+
+### Labels, for training a model
+
+Press **Label** on the watch when something starts, pick a name, and press again when it ends. On the phone you can name, fix, add and delete labels. A label that nobody ended gets no end, and you can add it on the phone. Labels use the same clock as the samples, so this gives each one with everything the sensors recorded meanwhile:
+
+```python
+from datetime import datetime
+
+def ms(text):
+    return datetime.fromisoformat(text).timestamp() * 1000
+
+for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
+    if not label["name"] or not label["endsAt"]:
+        continue
+    start, end, parts = ms(label["startsAt"]), ms(label["endsAt"]), {}
+    during = {"from": label["startsAt"], "to": label["endsAt"]}
+    for block in requests.get(f"{URL}/v1/blocks", headers=me, params=during).json()["blocks"]:
+        for name, c in read(requests.get(f"{URL}/v1/blocks/{block['id']}", headers=me).content).items():
+            keep = (c["t"] >= start) & (c["t"] < end)
+            parts.setdefault(name, []).append({k: v[keep] for k, v in c.items()})
+    samples = {name: {k: np.concatenate([p[k] for p in ps]) for k in ps[0]} for name, ps in parts.items()}
+    print(label["name"], {name: len(c["t"]) for name, c in samples.items()})
+```
 
 ## How it keeps data safe
 

@@ -24,6 +24,7 @@ internal object Ui {
     const val ACCENT = 0xFF6FE0D2.toInt()
     const val RED = 0xFFFF7A6B.toInt()
     const val ON_COLOR = 0xFF06201E.toInt()
+    const val LABEL = 0xFF1F4642.toInt()
     const val SURFACE = 0xFF1B2A2C.toInt()
     const val WARNING = 0xFF45210F.toInt()
     const val ON_WARNING = 0xFFFFD0B5.toInt()

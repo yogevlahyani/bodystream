@@ -1,5 +1,6 @@
 package bodystream.core
 
+import java.io.File
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -8,6 +9,7 @@ import java.nio.file.Files
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -58,6 +60,25 @@ class ServerTest {
         }
         assertTrue(uploadAll(spool, server, registration))
         assertTrue(spool.waiting().isEmpty())
+
+        val labels = Labels(File(dir, "labels.json"))
+        labels.start(null, now)
+        val values = mapOf("ppg" to listOf<Number>(NO_INT, NO_FLOAT, 7))
+        val answer = assertNotNull(server.report(registration, true, "No SDK", values, labels.waiting()))
+        assertFalse(answer.watched)
+        labels.sent(labels.waiting())
+        val live = JSONObject(call("GET", "/v1/live").body()).getJSONArray("watches").getJSONObject(0)
+        assertEquals("[0,0,7]", live.getJSONObject("values").getJSONArray("ppg").toString())
+        val id = labels.running(now)!!.id
+        val named = JSONObject().put("name", "Walk").put("startsAt", now).put("endsAt", JSONObject.NULL)
+        call("PUT", "/v1/labels/$id", named)
+        labels.end(now + 1_000)
+        val later = assertNotNull(server.report(registration, true, null, values, labels.waiting()))
+        assertTrue(later.watched)
+        assertEquals(listOf("Walk"), later.labelNames)
+        val label = JSONObject(call("GET", "/v1/labels").body()).getJSONArray("labels").getJSONObject(0)
+        assertEquals("Walk", label.getString("name"))
+        assertFalse(label.isNull("endsAt"))
         dir.deleteRecursively()
 
         val blocks = JSONObject(call("GET", "/v1/blocks").body()).getJSONArray("blocks")

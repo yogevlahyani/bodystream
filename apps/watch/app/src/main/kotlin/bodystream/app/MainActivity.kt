@@ -14,11 +14,13 @@ import android.os.Looper
 import android.provider.Settings.Global
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.children
 import java.io.IOException
 import kotlin.concurrent.thread
 import bodystream.core.PairingCode
@@ -34,6 +36,8 @@ class MainActivity : Activity() {
     private lateinit var small: TextView
     private lateinit var warning: TextView
     private lateinit var main: TextView
+    private lateinit var labelButton: TextView
+    private lateinit var names: LinearLayout
     private lateinit var pair: Chip
     private lateinit var measurements: LinearLayout
     private lateinit var send: Chip
@@ -43,6 +47,9 @@ class MainActivity : Activity() {
     private var measuring: Measurement? = null
     private var measuredUntil = 0L
     private var screen = ""
+
+    /** When the person pressed Label. They pick a name after that, and it counts from here. */
+    private var labelFrom: Long? = null
 
     @Volatile
     private var pairing: PairingCode? = null
@@ -67,6 +74,8 @@ class MainActivity : Activity() {
         small = label(13f, Ui.QUIET)
         warning = card(Ui.WARNING, Ui.ON_WARNING)
         main = bigButton { pressMain() }
+        labelButton = bigButton { pressLabel() }
+        names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         pair = Chip(this, "Pair with phone", "To send your data").apply {
             setOnClickListener { startPairing() }
         }
@@ -96,6 +105,8 @@ class MainActivity : Activity() {
             addView(big, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
             put(small, 0)
             put(warning, Ui.NEAR)
+            put(labelButton, Ui.NEAR + 4)
+            put(names, Ui.NEAR)
             put(main, Ui.NEAR + 4)
             put(measurements, Ui.FAR)
             put(pair, Ui.NEAR)
@@ -110,10 +121,11 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
             requestFocus() // lets the crown or bezel scroll
         }
-        val rows = listOf(main, pair, send, stayAwake, warning) +
+        val rows = listOf(main, labelButton, pair, send, stayAwake, warning) +
             (1 until measurements.childCount).map(measurements::getChildAt)
         scroll.viewTreeObserver.addOnPreDrawListener {
             rows.forEach { it.fitCircle(scroll) }
+            names.children.forEach { it.fitCircle(scroll) }
             true
         }
         setContentView(scroll)
@@ -138,22 +150,42 @@ class MainActivity : Activity() {
     internal fun show() {
         val service = CaptureService.running
         val code = pairing
-        if (service == null) measuring = null
+        if (service == null) {
+            measuring = null
+            labelFrom = null
+        }
         val measurement = measuring
         when {
             code != null -> showPairing(code)
             measurement != null -> showMeasuring(measurement)
+            labelFrom != null -> showNames()
             else -> showHome(service)
         }
         // A new screen starts at its top.
         val now = when {
             code != null -> "pairing"
             measurement != null -> "measuring"
+            labelFrom != null -> "names"
             service != null -> "recording"
             else -> "home"
         }
         if (now != screen) scroll.scrollTo(0, 0)
         screen = now
+    }
+
+    /** Hides everything but these. */
+    private fun only(vararg visible: View) {
+        listOf(labelButton, names, main, pair, measurements, send, stayAwake).forEach { it.show(it in visible) }
+    }
+
+    private fun showNames() {
+        state.say("What are you doing?")
+        state.setTextColor(Ui.TEXT)
+        big.show(false)
+        small.show(false)
+        warning.show(false)
+        showMain("Cancel", Ui.SURFACE, Ui.TEXT)
+        only(names, main)
     }
 
     private fun showPairing(code: PairingCode) {
@@ -164,7 +196,7 @@ class MainActivity : Activity() {
         small.say("Waiting for the phone")
         warning.show(false)
         showMain("Cancel", Ui.SURFACE, Ui.TEXT)
-        listOf(pair, measurements, send, stayAwake).forEach { it.show(false) }
+        only(main)
     }
 
     private fun showMeasuring(measurement: Measurement) {
@@ -175,7 +207,7 @@ class MainActivity : Activity() {
         big.say(if (left > 0) "$left" else "…")
         small.say(measurement.hint)
         warning.say(settings.sensorProblem)
-        listOf(main, pair, measurements, send, stayAwake).forEach { it.show(false) }
+        only()
     }
 
     private fun showHome(service: CaptureService?) {
@@ -185,7 +217,12 @@ class MainActivity : Activity() {
             state.setTextColor(Ui.RED)
             big.setTextColor(Ui.TEXT)
             big.say(service.bpm?.let { "$it bpm" })
-            small.say(note ?: "${service.counts.size} kinds of data coming in")
+            val label = labels(this).running(System.currentTimeMillis())
+            small.say(
+                note ?: label?.let { "${it.name ?: "Label"}, ${elapsed(System.currentTimeMillis() - it.startsAt)}" }
+                    ?: "${service.counts.size} kinds of data coming in",
+            )
+            showLabelButton(label != null)
             showMain(if (service.finishing) "Saving" else "Stop", Ui.SURFACE, Ui.TEXT)
         } else {
             state.say(if (settings.lastUpload > 0 || paired) "Not recording" else "Bodystream")
@@ -195,11 +232,30 @@ class MainActivity : Activity() {
             showMain("Record", Ui.RED, Ui.ON_COLOR)
         }
         warning.say(listOfNotNull(settings.sensorProblem, settings.uploadProblem).joinToString("\n\n"))
-        measurements.show(service != null)
-        pair.show(!paired)
-        send.show(paired)
+        val recording = service != null
+        only(
+            *listOfNotNull(
+                main,
+                stayAwake,
+                labelButton.takeIf { recording && !service.finishing },
+                measurements.takeIf { recording },
+                pair.takeIf { !paired },
+                send.takeIf { paired },
+            ).toTypedArray(),
+        )
         if (paired) send.detail(sendDetail())
-        stayAwake.show(true)
+    }
+
+    private fun showLabelButton(running: Boolean) {
+        if (running) {
+            labelButton.say("End label")
+            labelButton.fill(Ui.ACCENT)
+            labelButton.setTextColor(Ui.ON_COLOR)
+        } else {
+            labelButton.say("Label")
+            labelButton.fill(Ui.LABEL)
+            labelButton.setTextColor(Ui.ACCENT)
+        }
     }
 
     private fun sendDetail(): String {
@@ -223,8 +279,42 @@ class MainActivity : Activity() {
     }
 
     private fun pressMain() {
-        if (pairing == null) return toggleRecording()
-        pairing = null
+        when {
+            pairing != null -> pairing = null
+            labelFrom != null -> labelFrom = null
+            else -> return toggleRecording()
+        }
+        show()
+    }
+
+    private fun pressLabel() {
+        val now = System.currentTimeMillis()
+        val label = labels(this).running(now)
+        if (label != null) {
+            labels(this).end(now)
+            note = "${label.name ?: "Label"}: saved"
+            CaptureService.running?.reportNow()
+        } else {
+            labelFrom = now
+            fillNames()
+        }
+        show()
+    }
+
+    private fun fillNames() {
+        names.removeAllViews()
+        for (name in settings.labelNames + null) {
+            val chip = Chip(this, name ?: "Something else", if (name == null) "Name it on the phone" else null)
+            chip.setOnClickListener { startLabel(name) }
+            names.put(chip, Ui.NEAR)
+        }
+    }
+
+    private fun startLabel(name: String?) {
+        labels(this).start(name, labelFrom ?: return)
+        labelFrom = null
+        note = null
+        CaptureService.running?.reportNow()
         show()
     }
 
