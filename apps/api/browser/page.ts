@@ -255,7 +255,7 @@ const DRAWN = {
   ],
   '.short': [
     'Organs, vessels and breathing are drawn, not measured.',
-    'Organs and vessels are drawn, not measured. Breathing is estimated.',
+    'Organs and vessels are drawn. Breathing is estimated.',
   ],
 };
 
