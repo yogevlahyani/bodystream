@@ -30,8 +30,8 @@ def live():
     threading.Thread(target=report,daemon=True).start()
     threading.Thread(target=send,daemon=True).start()
 def names(): return [(n["text"] or n["content-desc"]) for n in nodes() if n["text"] or n["content-desc"]]
-sh("am","start","-n",P+"/.MainActivity"); find("Sign in",120)
-typ("Server address","http://10.0.2.2:3000"); typ("Email","live@example.com"); hide(); typ("Password.*","correcthorsebattery"); hide(); shot("before"); tap("Sign in")
+adb("reverse","tcp:3000","tcp:3000"); sh("am","start","-n",P+"/.MainActivity"); find("Sign in",120)
+typ("Server address","http://localhost:3000"); typ("Email","live@example.com"); hide(); typ("Password.*","correcthorsebattery"); hide(); shot("before"); tap("Sign in")
 time.sleep(6)
 def press(label,x,y):
     at=look(label); print("press",label,at); x,y=at or (x,y); sh("input","tap",str(x),str(y)); time.sleep(1.2)
@@ -47,18 +47,13 @@ print([(n["text"] or n["content-desc"]) for n in nodes()])
 press("Skin",665,385); time.sleep(4); shot("skin")
 press(".*Edit.*",980,2180); time.sleep(3); shot("edit")
 print([(n["text"] or n["content-desc"],n["bounds"]) for n in nodes()])
-for l,v in (("Height, cm.*","171"),("Weight, kg.*","92"),("Age.*","41")):
-    for n in nodes():
-        if re.fullmatch(l,n["content-desc"] or n["text"] or n.get("hint","")) and "EditText" in n["class"]:
-            a,b,c,d=map(int,re.findall(r"\d+",n["bounds"])); sh("input","tap",str((a+c)//2),str((b+d)//2)); time.sleep(1); sh("input","text",v); break
-    else: print("no field",l)
-hide(); shot("typed")
-for l in ("Other","Left wrist","Save"):
-    try: tap(l)
-    except SystemExit as e: print(e)
-time.sleep(4); shot("saved")
-print([(n["text"] or n["content-desc"]) for n in nodes()])
-print(call("/v1/body",t=s)[0])
+press("Other",300,900); press("Left wrist",300,1700); shot("picked")
+for i,v in enumerate(("171","92","41")):
+    e=[n for n in nodes() if "EditText" in n["class"]]; print(len(e))
+    if len(e)>i:
+        a,b,c,d=map(int,re.findall(r"\d+",e[i]["bounds"])); sh("input","tap",str((a+c)//2),str((b+d)//2)); time.sleep(1.5); sh("input","text",v); time.sleep(1)
+shot("typed"); sh("input","keyevent","66"); time.sleep(6); shot("saved")
+print(names()); print("BODY",call("/v1/body",t=s)[0])
 live(); time.sleep(12); shot("live-skin"); sh("input","tap","415","385"); time.sleep(3); shot("live-inside"); time.sleep(1); shot("live-inside2")
 sh("dumpsys","gfxinfo",P,"reset"); time.sleep(10); print(sh("dumpsys","gfxinfo",P).stdout[:900])
 print(sh("logcat","-d").stdout.count("chromium"), [l for l in sh("logcat","-d").stdout.splitlines() if "CONSOLE" in l][-20:])
