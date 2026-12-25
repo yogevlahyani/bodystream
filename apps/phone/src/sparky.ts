@@ -51,26 +51,52 @@ export async function withSparky(owner: string, shape: Shape | null): Promise<Sh
   return next;
 }
 
+/** Working sets by muscle in the last seven days, or null without a SparkyFitness. */
+export async function trained(owner: string): Promise<Record<string, number> | null> {
+  const sparky = get(owner);
+  if (!sparky) return null;
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+  const { muscleGroupSets } = await ask(
+    sparky,
+    `reports/exercise-dashboard?startDate=${dayOf(from)}&endDate=${dayOf(now)}`,
+  );
+  return Object.fromEntries(
+    Object.entries(muscleGroupSets ?? {})
+      .filter(([, count]) => Number(count) > 0)
+      .map(([name, count]) => [name.toLowerCase(), Number(count)]),
+  );
+}
+
 /** The newest value of each measure, whichever day it is from. */
-async function measured({ address, key }: Sparky): Promise<Measured> {
+async function measured(sparky: Sparky): Promise<Measured> {
+  const latest = await ask(
+    sparky,
+    `measurements/check-in/latest-on-or-before-date?date=${dayOf(new Date())}`,
+  );
+  return Object.fromEntries(
+    MEASURES.map(([theirs, ours, least, most]) => {
+      const value = Math.round(Number(latest[theirs]) * 10) / 10;
+      return [ours, value >= least && value <= most ? value : null];
+    }).filter(([, value]) => value !== null),
+  ) as Measured;
+}
+
+async function ask({ address, key }: Sparky, path: string): Promise<Record<string, unknown>> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), GIVE_UP_AFTER);
   let status = 0;
   try {
-    const response = await fetch(
-      `${address}/api/measurements/check-in/latest-on-or-before-date?date=${dayOf(new Date())}`,
-      // Android drops this header if the answer sends it to another server.
-      { headers: { Authorization: `Bearer ${key}` }, credentials: 'omit', signal: stop.signal },
-    );
+    // Android drops this header if the answer sends it to another server.
+    const headers = { Authorization: `Bearer ${key}` };
+    const response = await fetch(`${address}/api/${path}`, {
+      headers,
+      credentials: 'omit',
+      signal: stop.signal,
+    });
     status = response.status;
     if (!response.ok) throw new Error();
-    const latest = (await response.json()) as Record<string, unknown>;
-    return Object.fromEntries(
-      MEASURES.map(([theirs, ours, least, most]) => {
-        const value = Math.round(Number(latest[theirs]) * 10) / 10;
-        return [ours, value >= least && value <= most ? value : null];
-      }).filter(([, value]) => value !== null),
-    ) as Measured;
+    return (await response.json()) as Record<string, unknown>;
   } catch {
     if (status === 401) throw new Error("SparkyFitness doesn't take this key");
     if (status === 200) throw new Error('This address is not a SparkyFitness');

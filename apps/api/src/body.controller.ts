@@ -77,7 +77,7 @@ const FILES: Record<string, [file: URL, type: string]> = {
   'male.bin': [ours('public/body/male.bin'), DATA],
   'organs.bin': [ours('public/body/organs.bin'), DATA],
   ...Object.fromEntries(
-    ['page', 'scene', 'shape', 'signals', 'source', 'demo'].map((name) => [
+    ['page', 'scene', 'shape', 'muscles', 'signals', 'source', 'demo'].map((name) => [
       `${name}.js`,
       [ours(`dist/browser/${name}.js`), JS],
     ]),

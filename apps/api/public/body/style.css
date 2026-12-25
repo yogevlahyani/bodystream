@@ -146,10 +146,20 @@ dd {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+#trained,
 #drawn {
   margin: 10px 0 0;
   font-size: 13px;
   color: var(--quiet);
+}
+#trained::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #8a5ce0;
 }
 #shape {
   display: flex;

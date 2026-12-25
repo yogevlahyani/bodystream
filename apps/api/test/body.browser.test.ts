@@ -89,6 +89,13 @@ test.skipIf(!chrome)(
       };
       await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape })})`);
       await browser.until(`${text('measures')} === '180 cm · 80 kg · 15% fat'`);
+      expect(await browser.run(`document.getElementById('trained').hidden`)).toBe(true);
+      await browser.run(`window.say({ type: 'muscles', sets: { triceps: 4, 'lower back': 6 } })`);
+      await browser.until(
+        `${text('trained')}.replaceAll('\u00a0', ' ') === 'Sets in 7 days: lower back 6 · triceps 4'`,
+      );
+      await browser.run(`window.say({ type: 'muscles', sets: {} })`);
+      await browser.until(`${text('trained')}.startsWith('No sets')`);
       const message = { watch: 'w', ...samples(Date.now()) };
       await browser.run(`window.say(${JSON.stringify({ type: 'live', message })})`);
       await browser.until(`${text('bpm')} === '73'`);

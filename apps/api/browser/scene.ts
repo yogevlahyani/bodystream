@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { glow as muscleGlow, type Sets } from './muscles.js';
 import type { Body, Model, Point } from './shape.js';
 import type { Signals } from './signals.js';
 
@@ -47,11 +48,12 @@ const BEND = /* glsl */ `
 const SKIN_VERTEX = /* glsl */ `
   ${BEND}
   uniform vec3 uWrist;
-  attribute float arm;
+  attribute float arm, muscle;
   varying vec3 vNormal, vEye, vAt;
-  varying float vNear, vArm;
+  varying float vNear, vArm, vMuscle;
   void main() {
     vAt = position;
+    vMuscle = muscle;
     vArm = arm;
     vNear = distance(position, uWrist);
     vec4 at = modelViewMatrix * vec4(bend(position), 1.);
@@ -65,7 +67,7 @@ const SKIN_FRAGMENT = /* glsl */ `
   uniform float uInside, uWarm, uHasWarm, uLight;
   uniform vec2 uSuit;
   varying vec3 vNormal, vEye, vAt;
-  varying float vNear, vArm;
+  varying float vNear, vArm, vMuscle;
   void main() {
     vec3 n = normalize(vNormal);
     float face = max(0., dot(n, normalize(vEye)));
@@ -81,8 +83,10 @@ const SKIN_FRAGMENT = /* glsl */ `
     float patch_ = uHasWarm * smoothstep(.10, .03, vNear);
     vec3 heat = mix(vec3(.05, .22, .85), vec3(1., .16, .02), uWarm);
     vec3 color = mix(mix(solid, vec3(.0, .10, .11), rim * .6), glass, uInside);
+    vec3 trained = vec3(.27, .06, .72) * (.55 + .6 * key);
+    color = mix(color, trained, vMuscle * mix(.8, .9, uInside));
     gl_FragColor = vec4(mix(color, heat, patch_ * .75),
-      max(mix(.97, .10 + .7 * rim, uInside), patch_ * mix(.96, .6, uInside)));
+      max(mix(.97, .10 + .7 * rim + .38 * vMuscle, uInside), patch_ * mix(.96, .6, uInside)));
     #include <colorspace_fragment>
   }
 `;
@@ -409,6 +413,14 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
   let middle = 0.9;
   let side: 'left' | 'right' = 'left';
   let body: Body | undefined;
+  let model: Model | undefined;
+  let sets: Sets = {};
+
+  function lightMuscles() {
+    if (!body || !model) return;
+    const made = muscleGlow(body, skin.getAttribute('normal').array, model, sets);
+    skin.setAttribute('muscle', new THREE.BufferAttribute(made, 1));
+  }
 
   function placeWatch() {
     if (!body) return;
@@ -456,8 +468,9 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     skinLook.uWrist.value.copy(inWrist);
   }
 
-  function setBody(next: Body, model: Model) {
+  function setBody(next: Body, nextModel: Model) {
     body = next;
+    model = nextModel;
     skin.setAttribute('position', new THREE.BufferAttribute(next.positions, 3));
     skin.setAttribute(
       'forearm',
@@ -469,6 +482,7 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     skin.setAttribute('arm', new THREE.BufferAttribute(model.arm, 1, true));
     skin.setIndex(new THREE.BufferAttribute(model.index, 1));
     skin.computeVertexNormals();
+    lightMuscles();
     skin.computeBoundingSphere();
     middle = skin.boundingSphere!.center.y;
     // The organs were fitted to the average man. They move with the spine and the skull.
@@ -589,6 +603,11 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     setBody,
     draw,
     look,
+    /** The sets that each muscle did. */
+    setMuscles(next: Sets) {
+      sets = next;
+      lightMuscles();
+    },
     setInside: (yes: boolean) => (inside = yes ? 1 : 0),
     setSide(next: 'left' | 'right') {
       side = next;

@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { saveShape } from '../src/api';
-import { connectSparky, forgetSparky, sparkyAddress, withSparky } from '../src/sparky';
+import { connectSparky, forgetSparky, sparkyAddress, trained, withSparky } from '../src/sparky';
 
 jest.mock('../src/api', () => ({ saveShape: jest.fn() }));
 
@@ -34,6 +34,20 @@ test('takes the newest measures, and saves them once', async () => {
   answer({ weight: 70.0412 });
   expect(await withSparky(owner, next)).toBe(next);
   expect(saveShape).toHaveBeenCalledTimes(1);
+});
+
+test('counts the sets of the last seven days', async () => {
+  expect(await trained(owner)).toBeNull();
+  answer({});
+  await connectSparky(owner, 'sparky.test', 'secret');
+  answer({ muscleGroupSets: { Chest: 6, 'Lower Back': 3, Calves: 0 }, exerciseEntries: [] });
+  expect(await trained(owner)).toEqual({ chest: 6, 'lower back': 3 });
+  const url = new URL(ask.mock.lastCall![0]);
+  expect(url.pathname).toBe('/api/reports/exercise-dashboard');
+  const [from, to] = ['startDate', 'endDate'].map((name) => url.searchParams.get(name)!);
+  expect(Date.parse(to!) - Date.parse(from!)).toBe(6 * 86_400_000);
+  answer({});
+  expect(await trained(owner)).toEqual({});
 });
 
 test('leaves out what no body has', async () => {

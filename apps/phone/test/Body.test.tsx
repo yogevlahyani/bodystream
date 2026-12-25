@@ -4,7 +4,7 @@ import { AppState, Linking } from 'react-native';
 import { said as posted } from 'react-native-webview';
 import * as api from '../src/api';
 import { BodyCard } from '../src/Body';
-import { withSparky } from '../src/sparky';
+import { trained, withSparky } from '../src/sparky';
 
 jest.mock('../src/auth', () => ({ getServer: () => 'https://test' }));
 jest.mock('../src/api');
@@ -28,6 +28,7 @@ beforeEach(async () => {
   jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
   mocked.getShape.mockResolvedValue(shape);
   jest.mocked(withSparky).mockImplementation(async (_owner, kept) => kept);
+  jest.mocked(trained).mockResolvedValue(null);
 });
 
 const message = { watch: 'w', sentAt: 1, clock: 0, streams: { heart_rate: [[1, 61, 1]] } };
@@ -71,6 +72,16 @@ test('takes the weight from SparkyFitness, and shows the last one if it fails', 
   await fromPage({ type: 'ready' });
   expect(said().at(-1)).toEqual({ type: 'shape', shape });
   expect(screen.getByRole('alert')).toHaveTextContent("Can't reach SparkyFitness");
+});
+
+test('sends the muscles after the shape', async () => {
+  jest.mocked(trained).mockResolvedValue({ chest: 6 });
+  await open();
+  await fromPage({ type: 'ready' });
+  expect(said()).toEqual([
+    { type: 'shape', shape },
+    { type: 'muscles', sets: { chest: 6 } },
+  ]);
 });
 
 test('saves the shape for the page, and tells it what went wrong', async () => {
