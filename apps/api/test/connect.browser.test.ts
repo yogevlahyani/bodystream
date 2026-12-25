@@ -139,7 +139,7 @@ test.skipIf(!chrome)(
       expect(await browser.run('location.search')).toContain('state=back');
 
       await browser.open(`${origin}/connect`);
-      await browser.until(`document.querySelector('#connections li')`);
+      await browser.until(`document.querySelector('#connections li') !== null`);
       await browser.picture('connections');
       await browser.run(`document.querySelector('#connections li button').click()`);
       await browser.until(`document.querySelector('#connections ul').textContent === 'None.'`);

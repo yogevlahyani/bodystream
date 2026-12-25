@@ -46,7 +46,7 @@ jobs:
       - run: pnpm typecheck
       - run: mkdir -p /tmp/pictures && PICTURES=/tmp/pictures pnpm test
       - if: always()
-        run: for f in /tmp/pictures/*.jpg; do echo "::notice title=$(basename $f)::$(base64 -w0 $f)"; done
+        run: for f in /tmp/pictures/*.jpg; do echo "PICTURE $(basename $f) $(base64 -w0 $f)"; done
       - run: pnpm --filter @bodystream/phone bundle
 
   watch:
