@@ -89,30 +89,32 @@ The first page of the phone app, or `https://YOUR-SERVER/body/` in a browser, sh
 | Heart rate, and each beat if the watch sends `beats` | The heart contracts and a pulse runs through the vessels |
 | Light signal (`ppg`)                                 | The wave, and the green light under the watch            |
 | Skin temperature                                     | The color of the skin around the watch, and only there   |
-| Acceleration                                         | Rings around the wrist, and how far the forearm is up    |
+| Acceleration                                         | Rings around the wrist                                   |
 | Room light                                           | How bright the skin is lit                               |
 
-**Only drawn:** the organs, the vessels, the breathing (at your [estimated rate](#breathing-rate) while there is one, and otherwise at 14 a minute) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
+**Guessed from the wrist:** [the pose](#how-the-body-moves).
+
+**Only drawn:** the organs, the vessels, the breathing (at your [estimated rate](#breathing-rate) while there is one, and otherwise at 14 a minute) and the speed of the pulse, which is slowed down about five times so that you can see it. None of this is a medical measurement.
 
 - **Your shape** comes from what you type: gender, height, weight, age and, if you know it, body fat. The body gets exactly that height, and a volume that fits your weight. It can't know your proportions or your face.
 - **From SparkyFitness:** connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) (1.8 or newer) in the phone app, and the body takes the newest weight, height and body fat from it each time you open the app. What SparkyFitness doesn't have stays as you typed it. Make a **Read-only** key for this. In a browser the body has the measures from the last time you opened it on the phone.
 - **Trained muscles** glow violet, by the working sets of the last 7 days in SparkyFitness, and the most from 10 sets on. It counts the main muscle of each exercise. Where they lie is a sketch. Only the phone app shows them, and this server never gets them. If your workouts come from Hevy, SparkyFitness has to have synced them first.
 - **Body fat** is calculated if you leave it empty, from the other four ([Deurenberg, 1991](https://pubmed.ncbi.nlm.nih.gov/2043597/)), give or take 4 points. It's too high for very muscular people. Other gets the male body and the male formula.
-- **The forearm** follows the watch if its crown points to the hand. The watch can't tell where the arm is, only how it's tilted.
 
 The page is `apps/api/browser` (three.js, no bundler). In the phone app it gets the values from the app, so your login never goes into the page. `scripts/make-body/make.py` made the models in `apps/api/public/body`.
 
-## The body that moves with you (a test)
+### How the body moves
 
-`https://YOUR-SERVER/body/moving/` in a browser shows a body that moves with your watch, a second or so behind. `?demo` at the end plays recordings of another person, without a login.
+A small model guesses the whole pose from the movement of the wrist, and the body takes it about half a second later than the other values.
 
-- **Measured:** how the forearm with the watch tilts and turns.
-- **Guessed, by a small model:** where that arm points, and the whole rest of the body. Which way you face and how high you are, nobody can tell from a watch: the body always faces you and stands on the floor.
+- **Measured:** how the forearm with the watch is tilted. On the whole screen, the number is under the body.
+- **Guessed:** everything else about the pose. Which way you face and how high you are, nobody can tell from a watch: the body always faces you and stands on the floor.
 - **How good:** on 14 subjects of Carnegie Mellon's recordings that it never saw, with signals computed from the recordings, the joints are 8 cm off on average. A body that never moves is 11 cm off. Walking is best (6 cm). It recognises 28% of sitting and squatting, and mostly misses lying.
-- **Your watch:** choose the wrist, and where the side with the buttons points. Let the arm hang: the page has to say that the forearm points down. If it says up, choose the other one.
+- **Your watch:** under **Edit**, choose the wrist, and where the side with the buttons points. Let the arm hang: the forearm has to point down. If it points up, choose the other side.
 - **Without the gyroscope**, which goes quiet while the watch sleeps, it goes on with the accelerometer.
+- **Without live samples** the body just stands. An older watch app, which sends one value every few seconds, only lifts the forearm.
 
-The model (`apps/api/public/body/pose.bin`, 1.3 million numbers) runs in the browser. `scripts/make-pose` trained it on [CMU's motion capture database](https://mocap.cs.cmu.edu), which is free for any use, in 42 minutes without a graphics card. It has learned to use a phone in a pocket too, but the page doesn't do that yet.
+The model (`apps/api/public/body/pose.bin`, 1.3 million numbers) runs in the page. `scripts/make-pose` trained it on [CMU's motion capture database](https://mocap.cs.cmu.edu), which is free for any use, in 42 minutes without a graphics card. It has learned to use a phone in a pocket too, but the page doesn't do that yet.
 
 ## Run it on your computer
 

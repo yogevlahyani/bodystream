@@ -290,7 +290,7 @@ const DRAWN = {
 const POSTURES: Record<Posture, string> = {
   upright: 'upright',
   sitting: 'sitting',
-  low: 'bent, lying',
+  low: 'bent or lying',
 };
 
 function write(
@@ -310,8 +310,8 @@ function write(
     if (words.textContent !== next) words.textContent = next;
   }
   $('guessed').hidden = posture === null;
+  if (posture) $('pose').textContent = POSTURES[posture];
   const rows = [
-    ['Pose, guessed', posture && POSTURES[posture]],
     ['Breaths/min', rate === null ? null : `about ${Math.round(rate)}`],
     ['Movement', values.movement === null ? null : `${values.movement.toFixed(2)} g`],
     ['Forearm', values.forearm === null ? null : `${values.forearm}°`],

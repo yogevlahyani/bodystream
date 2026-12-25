@@ -99,7 +99,7 @@ test.skipIf(!chrome)(
         };
         send({ sentAt: now, clock: 0, streams });
       }, 200);
-      await browser.until(`${text('values')}.includes('upright')`);
+      await browser.until(`${text('pose')} === 'upright'`);
       expect(await browser.run(guessed)).toBe(false);
       // The line to the wrist goes where the wrist goes.
       const wristLine = `document.querySelector('#lines path')?.getAttribute('d')`;

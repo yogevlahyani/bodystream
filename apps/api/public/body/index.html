@@ -37,11 +37,7 @@
       <dl id="values"></dl>
       <p id="trained" hidden></p>
       <p id="guessed" hidden>
-        <span class="long"
-          >The pose is guessed from your wrist. Walking comes out well, sitting often not, and lying
-          rarely.</span
-        >
-        <span class="short">The pose is guessed from your wrist, best while you walk.</span>
+        The pose is a guess from your wrist: <b id="pose"></b>. Weak when you sit or lie.
       </p>
       <p id="drawn">
         <span class="long"></span>
@@ -119,8 +115,7 @@
           <label><input type="radio" name="crown" value="elbow" /> Your elbow</label>
         </fieldset>
         <p class="hint">
-          Let that arm hang. If the page then says that the forearm points up, choose the other
-          side.
+          Let that arm hang. If the body then holds its forearm up, choose the other one.
         </p>
         <p id="problem" role="alert"></p>
         <div class="actions">
