@@ -29,6 +29,7 @@ main {
   width: min(100%, 640px);
   justify-self: center;
   min-height: 0;
+  overflow: clip;
 }
 #body,
 #lines {
@@ -303,7 +304,10 @@ input[type='number'] {
     height: 24px;
   }
 }
-/* In the app's main page. */
+/* In the app's main page. The app scrolls, and this page never does. */
+.small {
+  touch-action: none;
+}
 .small #open {
   top: auto;
   bottom: 8px;
@@ -347,4 +351,8 @@ input[type='number'] {
 .small #shape {
   margin-top: 6px;
   padding-top: 6px;
+}
+.small #shape span:last-child {
+  margin: -6px -12px -10px -48px;
+  padding: 6px 12px 10px 48px;
 }

@@ -34,6 +34,8 @@ document.documentElement.classList.toggle('small', small);
 const SMALL_FRAME = 30;
 /** What the switch covers at the top. On the small page it is under the body. */
 const COVERED = small ? 0 : 64;
+/** What a finger there is for, besides the body. Beside the word Edit there is room to scroll. */
+const TAPPED = 'button:not(#shape), #shape span:last-child';
 if (small) $('state').after($('look'));
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -140,7 +142,7 @@ async function start() {
     tags(scene, values);
     if (small && !scene.isTurning() && time - toldAt > 500) {
       toldAt = time;
-      tellFree(freeAreas(canvas, scene.rows(ROW), document.querySelectorAll('button')));
+      tellFree(freeAreas(canvas, scene.rows(ROW), document.querySelectorAll(TAPPED)));
     }
     drawWave(wave);
     if (time - writtenAt < 250) return;
