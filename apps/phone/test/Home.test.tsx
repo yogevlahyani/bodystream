@@ -111,6 +111,8 @@ test('a card for each metric: the last value of today and when that was, or noth
   expect(screen.getByText('Around 00:45')).toBeTruthy();
   expect(screen.getByLabelText('Steps: 4,321')).toBeTruthy();
   expect(screen.getByLabelText('Blood oxygen: nothing')).toBeTruthy();
+  expect(screen.getByLabelText('Breathing: nothing')).toBeTruthy();
+  expect(screen.getByText(/^Breathing is an estimate .* not a medical measurement/)).toBeTruthy();
   const [from, to, every] = mocked.getAverages.mock.calls[0]!;
   expect([from.toISOString(), every]).toEqual([at(0), 15]);
   expect(to.getTime() - from.getTime()).toBe(86_400_000);

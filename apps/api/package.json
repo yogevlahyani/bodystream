@@ -20,6 +20,7 @@
     "@better-auth/mcp": "^1.7.32",
     "@better-auth/oauth-provider": "^1.7.32",
     "@bodystream/blocks": "workspace:*",
+    "@bodystream/breathing": "workspace:*",
     "@bodystream/live": "workspace:*",
     "@modelcontextprotocol/server": "^2.6.0",
     "@nestjs/common": "^12.7.6",

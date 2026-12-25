@@ -1,4 +1,5 @@
 import { decodeBlock, type Stream } from '@bodystream/blocks';
+import { breathing } from '@bodystream/breathing';
 
 /**
  * Per-minute numbers of one block, small enough to keep in the database. A minute can be spread over
@@ -57,6 +58,14 @@ export const METRICS = {
       'variability between neighbouring beats, from the wrist and not an ECG. Meaningful at rest, noisy while moving',
     steady: true,
     read: (c) => good(c('interval_ms'), c('status') === 0),
+  },
+  breathing_rate: {
+    stream: 'ppg',
+    unit: 'breaths per minute',
+    about:
+      'estimated from the light sensor and small movements of the wrist, only while the arm is still. From 8 to 30. Often missing by day, and rarely there while moving',
+    steady: true,
+    read: (c) => good(c('green'), c('green_status') === 0),
   },
   movement: {
     stream: 'accelerometer',
@@ -190,6 +199,24 @@ function beats(stream: Stream, info: MetricInfo) {
   return rows;
 }
 
+/** One answer for each five seconds, or none where the breathing can't be read. */
+function breaths(ppg: Stream, info: MetricInfo, accelerometer: Stream | undefined) {
+  const rows = new Map<number, MinuteRow>();
+  const motion = accelerometer?.data;
+  let i = 0;
+  const column = (name: string) => ppg.data[name]?.[i] ?? NaN;
+  const green: number[] = [];
+  for (; i < ppg.count; i++) green.push(info.read(column) ?? NaN);
+  const axis = (name: string) =>
+    (motion?.[name] ?? []).map((count) => (count === NO_INT ? NaN : count / COUNTS_PER_MG));
+  const answers = breathing(
+    { t: ppg.data['t']!, green },
+    { t: motion?.['t'] ?? [], x: axis('x'), y: axis('y'), z: axis('z') },
+  );
+  for (const { t, rate } of answers) addRow(rows, one(t, rate));
+  return rows;
+}
+
 /** What a block says about each minute. Streams it doesn't know are left out. */
 export function summarize(bytes: Uint8Array): Minutes {
   const streams = new Map(decodeBlock(bytes).map((s) => [s.name, s]));
@@ -201,7 +228,9 @@ export function summarize(bytes: Uint8Array): Minutes {
     const rows =
       metric === 'heart_rate_variability'
         ? beats(stream, info)
-        : plain(stream, info, metric === 'movement');
+        : metric === 'breathing_rate'
+          ? breaths(stream, info, streams.get('accelerometer'))
+          : plain(stream, info, metric === 'movement');
     minutes[metric] = [...rows.values()].map((row) => row.map(round) as MinuteRow);
   }
   return minutes;
