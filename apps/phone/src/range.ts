@@ -26,12 +26,14 @@ export function momentAt(x: number, width: number, shown: Range) {
 export const placeOf = (at: number, width: number, shown: Range) =>
   Math.max(0, Math.min(1, (at - shown.from) / lengthOf(shown))) * width;
 
-/** A little more than the range, in whole minutes, and not beyond what there was before. */
+/** A little more than the range, but not beyond [all]. All its quarters are at round times. */
 export function closer(range: Range, all: Range): Range {
-  const length = Math.max(CLOSEST, lengthOf(range) * 1.5);
-  const middle = (range.from + range.to) / 2;
-  const from = Math.max(all.from, Math.floor((middle - length / 2) / MINUTE) * MINUTE);
-  return { from, to: Math.min(all.to, from + Math.ceil(length / MINUTE) * MINUTE) };
+  const wanted = Math.max(CLOSEST, lengthOf(range) * 1.5);
+  const unit = wanted < 60 * MINUTE ? MINUTE : 5 * MINUTE;
+  const length = Math.min(lengthOf(all), Math.ceil(wanted / (4 * unit)) * 4 * unit);
+  const start = Math.floor(((range.from + range.to) / 2 - length / 2) / unit) * unit;
+  const from = Math.max(all.from, Math.min(all.to - length, start));
+  return { from, to: from + length };
 }
 
 /** The same length, one step on. */

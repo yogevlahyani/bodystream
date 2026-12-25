@@ -16,13 +16,15 @@ test('a finger lands on round times, and finer ones up close', () => {
   expect(momentAt(290, 290, soon)).toBeLessThanOrEqual(Date.now());
 });
 
-test('gets closer to a marked time in whole minutes, but never beyond the day', () => {
+test('gets closer to a marked time, from one round time to another, but never beyond the day', () => {
   expect(closer({ from: at(9), to: at(11) }, day)).toEqual({ from: at(8, 30), to: at(11, 30) });
   expect(closer({ from: at(9, 0, 10), to: at(9, 1) }, day)).toEqual({
-    from: at(8, 55),
-    to: at(9, 5),
+    from: at(8, 54),
+    to: at(9, 6),
   });
-  expect(closer({ from: at(0), to: at(1) }, day)).toEqual({ from: at(0), to: at(1, 30) });
+  expect(closer({ from: at(0), to: at(1) }, day)).toEqual({ from: at(0), to: at(1, 40) });
+  const late = { from: at(23), to: day.to };
+  expect(closer(late, day)).toEqual({ from: at(22, 20), to: day.to });
   expect(moved({ from: at(0, 30), to: at(2) }, -1, day)).toEqual({ from: at(0), to: at(1, 30) });
   expect([rowMinutes(day), rowMinutes({ from: at(9), to: at(9, 10) })]).toEqual([15, 1]);
 });

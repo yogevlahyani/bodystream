@@ -303,7 +303,7 @@ function Charts({
   const missing = METRICS.filter((metric) => !there.includes(metric));
   return (
     <>
-      {there.length > 0 && !marking.marked && (
+      {there.length > 0 && (
         <Quiet>Drag across a chart to mark a time, and give it a label or a note.</Quiet>
       )}
       {there.map((metric) => (
