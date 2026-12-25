@@ -64,7 +64,11 @@ export function Tabs<Name extends string>({
             onPress={() => onShow(name)}
             style={({ pressed }) => [styles.tab, pressed && styles.faded]}
           >
-            <View style={[styles.tabPill, name === shown && styles.tabPillShown]}>
+            {/* Android forgets the round corners of a view that it only makes once it has a color. */}
+            <View
+              collapsable={false}
+              style={[styles.tabPill, name === shown && styles.tabPillShown]}
+            >
               <Text style={[styles.tabText, name === shown && styles.tabTextShown]}>{name}</Text>
             </View>
           </Pressable>
