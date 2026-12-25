@@ -24,7 +24,7 @@ interface App {
 type FromApp =
   | { type: 'shape'; shape: Shape | null }
   | { type: 'muscles'; sets: Sets }
-  | { type: 'live'; message: LiveMessage }
+  | { type: 'live'; message: LiveMessage; breathing?: number | null }
   /** While nobody can see the page. */
   | { type: 'pause'; paused: boolean }
   | { type: 'saved'; problem: string | null };
@@ -44,7 +44,8 @@ async function call(path: string, body?: object) {
 
 /** What the page does with news. */
 export interface Page {
-  take: (message: LiveMessage) => void;
+  /** The app also says how fast the person breathes, with null where it can't tell. */
+  take: (message: LiveMessage, breathing?: number | null) => void;
   /** Only the app knows the muscles, from SparkyFitness. */
   train: (sets: Sets) => void;
   /** The shape was changed elsewhere in the app. */
@@ -87,7 +88,7 @@ function fromApp(app: App, page: Page) {
     let known = false;
     const listen = ({ data }: MessageEvent) => {
       const said = JSON.parse(String(data)) as FromApp;
-      if (said.type === 'live') page.take(said.message);
+      if (said.type === 'live') page.take(said.message, said.breathing);
       else if (said.type === 'saved') saved?.(said.problem);
       else if (said.type === 'muscles') page.train(said.sets);
       else if (said.type === 'pause') page.pause(said.paused);

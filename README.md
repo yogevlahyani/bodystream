@@ -92,7 +92,7 @@ The first page of the phone app, or `https://YOUR-SERVER/body/` in a browser, sh
 | Acceleration                                         | Rings around the wrist, and how far the forearm is up    |
 | Room light                                           | How bright the skin is lit                               |
 
-**Only drawn:** the organs, the vessels, the breathing (always 14 a minute, not your [estimated rate](#breathing-rate)) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
+**Only drawn:** the organs, the vessels, the breathing (at your [estimated rate](#breathing-rate) while there is one, and otherwise at 14 a minute) and the speed of the pulse, which is slowed down about five times so that you can see it. The body always stands. None of this is a medical measurement.
 
 - **Your shape** comes from what you type: gender, height, weight, age and, if you know it, body fat. The body gets exactly that height, and a volume that fits your weight. It can't know your proportions or your face.
 - **From SparkyFitness:** connect your own [SparkyFitness](https://github.com/CodeWithCJ/SparkyFitness) (1.8 or newer) in the phone app, and the body takes the newest weight, height and body fat from it each time you open the app. What SparkyFitness doesn't have stays as you typed it. Make a **Read-only** key for this. In a browser the body has the measures from the last time you opened it on the phone.

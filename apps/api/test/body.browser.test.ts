@@ -144,6 +144,19 @@ test.skipIf(!chrome)(
       expect(await browser.run(text('state'))).toMatch(/^Waiting/);
       await browser.run(`window.say({ type: 'pause', paused: false })`);
       await browser.until(`${text('bpm')} === '73'`);
+      // The breathing is only drawn, until the app knows its rate.
+      const drawn = `document.querySelector('#drawn .short').textContent`;
+      expect(await browser.run(drawn)).toContain('breathing are drawn');
+      // Sent anew where it matters: after a few quiet seconds the page shows no values.
+      const sendNow = () => {
+        const message = { watch: 'w', ...samples(Date.now()) };
+        return browser.run(
+          `window.say(${JSON.stringify({ type: 'live', breathing: 12.4, message })})`,
+        );
+      };
+      await sendNow();
+      await browser.until(`${drawn}.includes('Breathing is estimated')`);
+      expect(await browser.run(text('values'))).toContain('about 12');
       // A finger on the body tilts it. Beside it and between the buttons, the app scrolls.
       const free = `JSON.stringify(window.told.findLast(({ type }) => type === 'free').areas)`;
       const isFree = async (x: number, y: number) =>
@@ -156,11 +169,13 @@ test.skipIf(!chrome)(
       const button = `document.getElementById('open').getBoundingClientRect()`;
       const [x, y] = [await browser.run(`${button}.x`), await browser.run(`${button}.y`)];
       expect(await isFree(Number(x) + 10, Number(y) + 10)).toBe(false);
-      const line = `document.querySelector('#lines path').getAttribute('d')`;
+      const line = `document.querySelector('#lines path')?.getAttribute('d')`;
+      await sendNow();
+      await browser.until(line);
       const before = await browser.run(line);
       expect(before).toMatch(/^M/);
       await browser.drag([195, 300], [195, 220]);
-      await browser.until(`${line} !== '${before}'`);
+      await browser.until(`(${line} ?? '${before}') !== '${before}'`);
       const lighter = { ...shape, weight: 75 };
       await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape: lighter })})`);
       await browser.until(`${text('measures')} === '180 cm · 75 kg · 15% fat'`);

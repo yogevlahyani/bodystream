@@ -1,3 +1,4 @@
+import { LiveBreathing } from '@bodystream/breathing';
 import { type LiveMessage, Samples } from '@bodystream/live';
 import { DEMO_SHAPE } from './demo.js';
 import { MUSCLES, type Sets } from './muscles.js';
@@ -14,10 +15,18 @@ const $ = <T extends Element = HTMLElement>(id: string) =>
 const LIVE_MILLIS = 8_000;
 
 const watches = new Map<string, Samples>();
-function take(message: LiveMessage) {
+/** How fast each person breathes. The app knows it, and without the app this page works it out. */
+const breaths = new Map<string, { rate: number | null }>();
+function take(message: LiveMessage, rate?: number | null) {
   let samples = watches.get(message.watch);
   if (!samples) watches.set(message.watch, (samples = new Samples()));
   samples.add(message);
+  let own = breaths.get(message.watch);
+  if (rate !== undefined) breaths.set(message.watch, { rate });
+  else {
+    if (!(own instanceof LiveBreathing)) breaths.set(message.watch, (own = new LiveBreathing()));
+    (own as LiveBreathing).add(message);
+  }
 }
 
 const file = async (name: string) => {
@@ -134,10 +143,11 @@ async function start() {
     if (small && !scene.isTurning() && time - last < SMALL_FRAME) return;
     const now = Date.now();
     // More than one watch: the one that said something last.
-    const samples = [...watches.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    const [id, samples] = [...watches].sort(([, a], [, b]) => b.updatedAt - a.updatedAt)[0] ?? [];
     const live = samples !== undefined && now - samples.updatedAt < LIVE_MILLIS;
     const { signals, values, wave } = live ? reader.read(samples, now) : NOTHING;
-    scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals);
+    const rate = (live && breaths.get(id!)?.rate) || null;
+    scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals, rate);
     last = time;
     tags(scene, values);
     if (small && !scene.isTurning() && time - toldAt > 500) {
@@ -147,7 +157,11 @@ async function start() {
     drawWave(wave);
     if (time - writtenAt < 250) return;
     writtenAt = time;
-    write(values, !samples ? 'waiting' : !live ? 'stopped' : source.madeUp ? 'madeUp' : 'live');
+    write(
+      values,
+      rate,
+      !samples ? 'waiting' : !live ? 'stopped' : source.madeUp ? 'madeUp' : 'live',
+    );
   };
   run = () => {
     cancelAnimationFrame(next);
@@ -233,13 +247,31 @@ const STATES = {
   live: 'Measured by your watch now',
 };
 
-function write(values: Values, now: keyof typeof STATES) {
+/** What is only drawn. Breathing is, unless its rate is known. */
+const DRAWN = {
+  '.long': [
+    'Only drawn, not measured: the organs, the vessels, the breathing, and how fast the pulse travels.',
+    'Only drawn: the organs, the vessels, and how fast the pulse travels. Breathing is estimated.',
+  ],
+  '.short': [
+    'Organs, vessels and breathing are drawn, not measured.',
+    'Organs and vessels are drawn. Breathing is estimated.',
+  ],
+};
+
+function write(values: Values, rate: number | null, now: keyof typeof STATES) {
   const state = $('state');
   state.className = now;
   if (state.textContent !== STATES[now]) state.textContent = STATES[now];
   $('bpm').textContent = String(values.bpm ?? '');
   $('warmth').textContent = values.skin === null ? '' : `${values.skin.toFixed(1)} °C`;
+  for (const [which, [unknown, known]] of Object.entries(DRAWN)) {
+    const words = document.querySelector(`#drawn ${which}`)!;
+    const next = (rate === null ? unknown : known)!;
+    if (words.textContent !== next) words.textContent = next;
+  }
   const rows = [
+    ['Breaths/min', rate === null ? null : `about ${Math.round(rate)}`],
     ['Movement', values.movement === null ? null : `${values.movement.toFixed(2)} g`],
     ['Forearm', values.forearm === null ? null : `${values.forearm}°`],
     ['Rotation', values.rotation === null ? null : `${values.rotation} °/s`],

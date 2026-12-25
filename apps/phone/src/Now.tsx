@@ -55,6 +55,7 @@ export function Now({
         owner={owner}
         live={live}
         subscribe={data.subscribe}
+        breathing={data.breathing}
         on={on && bodyOn}
         changes={changes}
         onTouch={onTouchBody}
