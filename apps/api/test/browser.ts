@@ -69,6 +69,7 @@ export async function openBrowser(command: string) {
       await send('Page.addScriptToEvaluateOnNewDocument', { source });
     },
     run,
+    shot: () => send('Page.captureScreenshot', { format: 'jpeg', quality: 72 }),
     /** One finger, from one place on the page to another. */
     drag: async (from: [number, number], to: [number, number]) => {
       const touch = (type: string, touchPoints: object[]) =>

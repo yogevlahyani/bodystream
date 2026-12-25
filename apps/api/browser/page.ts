@@ -3,7 +3,7 @@ import { type LiveMessage, Samples } from '@bodystream/live';
 import { Bones, readGrip } from './bones.js';
 import { DEMO_SHAPE } from './demo.js';
 import { MUSCLES, type Sets } from './muscles.js';
-import { Follower, type Posture, postureOf, readPoseModel, turnsOf, usualCrown } from './pose.js';
+import { Follower, type Posture, postureOf, readPoseModel, type Turn, turnsOf, usualCrown } from './pose.js';
 import { makeScene, readOrgans } from './scene.js';
 import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
 import { Reader, type Values } from './signals.js';
@@ -159,7 +159,16 @@ async function start() {
     if (id !== followed) follower.forget();
     followed = id;
     const numbers = live ? follower.follow(samples, worn(), now) : null;
-    const pose = numbers && turnsOf(poses, numbers, worn().wrist);
+    const forced = asked.get('pose');
+    const pose = forced
+      ? poses.joints.map((name): Turn =>
+          forced === 'lie'
+            ? [1, 0, 0, 0, 0, -1, 0, 1, 0]
+            : forced === 'side' ? [0, 1, 0, -1, 0, 0, 0, 0, 1]
+            : /UpLeg/.test(name) ? [1, 0, 0, 0, 0.1, -0.995, 0, 0.995, 0.1]
+            : /Arm|Hand/.test(name) ? (name.startsWith('Left') ? [0, -1, 0, 1, 0, 0, 0, 0, 1] : [0, 1, 0, -1, 0, 0, 0, 0, 1])
+            : [1, 0, 0, 0, 1, 0, 0, 0, 1])
+      : numbers && turnsOf(poses, numbers, worn().wrist);
     scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals, rate, pose);
     last = time;
     tags(scene, values);
