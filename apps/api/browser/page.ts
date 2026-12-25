@@ -1,6 +1,6 @@
 import { type LiveMessage, Samples } from '@bodystream/live';
 import { DEMO_SHAPE } from './demo.js';
-import type { Sets } from './muscles.js';
+import { MUSCLES, type Sets } from './muscles.js';
 import { makeScene, readOrgans } from './scene.js';
 import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
 import { Reader, type Values } from './signals.js';
@@ -31,6 +31,9 @@ const small = asked.has('small');
 document.documentElement.classList.toggle('small', small);
 /** Milliseconds between two pictures there, to go easy on the battery. */
 const SMALL_FRAME = 30;
+/** What the switch covers at the top. On the small page it is under the body. */
+const COVERED = small ? 0 : 64;
+if (small) $('state').after($('look'));
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $<HTMLCanvasElement>('body');
@@ -82,7 +85,7 @@ async function start() {
       `${next.height} cm · ${next.weight} kg · ${fat}${body.exact ? '' : ' · nearest body'}`;
   }
 
-  const resize = () => scene.resize(canvas.clientWidth, canvas.clientHeight, 64);
+  const resize = () => scene.resize(canvas.clientWidth, canvas.clientHeight, COVERED);
   new ResizeObserver(resize).observe(canvas);
   resize();
   await show(shape ?? DEMO_SHAPE, true);
@@ -173,7 +176,7 @@ function tags(scene: ReturnType<typeof makeScene>, { bpm, skin }: Values) {
     tag.hidden = !on;
     if (!on) continue;
     const left = x > 0 ? x : width + x - tag.offsetWidth;
-    const top = Math.max(66, height * y);
+    const top = small ? 12 : Math.max(COVERED + 2, height * y);
     tag.style.transform = `translate(${left}px, ${top}px)`;
     const to = scene.where(name);
     if (!to) continue;
@@ -250,13 +253,14 @@ const MOST_NAMES = 6;
 
 function writeSets(sets: Sets) {
   const names = Object.entries(sets)
+    .filter(([name]) => Object.hasOwn(MUSCLES, name))
     .sort(([, a], [, b]) => b - a)
     .map(([name, count]) => `${name} ${count}`.replaceAll(' ', '\u00a0'));
   const more = names.length - MOST_NAMES;
   $('trained').hidden = false;
   $('trained').textContent = names.length
     ? `Sets in 7 days: ${names.slice(0, MOST_NAMES).join(' · ')}${more > 0 ? ` and ${more} more` : ''}`
-    : 'No sets in SparkyFitness in the last 7 days';
+    : 'No muscles to light up: SparkyFitness has no sets by muscle from the last 7 days. If you track them in Hevy, sync it there first.';
 }
 
 function form(current: () => Shape | null, save: (shape: Shape) => Promise<void>) {
