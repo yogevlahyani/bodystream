@@ -24,18 +24,33 @@ interface Props {
 }
 
 /** The body, and the whole screen for it when somebody wants to look closer or change the shape. */
-export function Body({ on, ...props }: Props & { on: boolean }) {
+export function Body({
+  on,
+  changes,
+  ...props
+}: Props & {
+  /** False while nobody can see it. */
+  on: boolean;
+  /** Goes up when the shape may have changed elsewhere. */
+  changes: number;
+}) {
   const [open, setOpen] = useState<'look' | 'edit'>();
-  /** Goes up when the shape may have changed on the whole screen. */
-  const [changes, setChanges] = useState(0);
+  /** And here, when it may have changed on the whole screen. */
+  const [closed, setClosed] = useState(0);
   const close = () => {
     setOpen(undefined);
-    setChanges((old) => old + 1);
+    setClosed((old) => old + 1);
   };
   return (
     <>
       <View style={styles.small}>
-        <BodyPage {...props} query="?small" on={on && !open} changes={changes} onOpen={setOpen} />
+        <BodyPage
+          {...props}
+          query="?small"
+          on={on && !open}
+          changes={changes + closed}
+          onOpen={setOpen}
+        />
       </View>
       <Modal visible={open !== undefined} animationType="slide" onRequestClose={close}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>

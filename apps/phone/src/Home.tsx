@@ -42,6 +42,8 @@ export function Home({ email }: { email: string }) {
   const data = useLive(now);
   /** Goes up when there may be more of today. */
   const [version, setVersion] = useState(0);
+  /** How often somebody left the settings. */
+  const [settled, setSettled] = useState(0);
   const [bodyShown, setBodyShown] = useState(true);
   const [problem, setProblem] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -109,6 +111,12 @@ export function Home({ email }: { email: string }) {
     };
   }, [load, now]);
 
+  // SparkyFitness may have been connected there, and then the body has a new shape.
+  useEffect(() => {
+    if (tab !== 'Settings') return;
+    return () => setSettled((old) => old + 1);
+  }, [tab]);
+
   // Android's back button goes to the main page first.
   useEffect(() => {
     if (now) return;
@@ -171,6 +179,7 @@ export function Home({ email }: { email: string }) {
               today={{ from: today?.from ?? daysAgo(0), every: EVERY, averages: today?.averages }}
               on={now}
               bodyOn={bodyShown}
+              changes={settled}
             />
           )}
           {devices && devices.length > 0 && devices.every(({ lastSeenAt }) => !lastSeenAt) && (

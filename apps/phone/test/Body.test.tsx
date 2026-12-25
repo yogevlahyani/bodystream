@@ -40,7 +40,7 @@ const subscribe = (take: (sent: typeof message) => void) => {
 };
 
 const body = (live: api.Live[] = [], on = true) => (
-  <Body owner="ann@example.com" live={live} subscribe={subscribe as never} on={on} />
+  <Body owner="ann@example.com" live={live} subscribe={subscribe as never} on={on} changes={0} />
 );
 const open = (live?: api.Live[]) => render(body(live));
 

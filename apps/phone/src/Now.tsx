@@ -32,6 +32,7 @@ export function Now({
   today,
   on,
   bodyOn,
+  changes,
 }: {
   owner: string;
   devices: Device[];
@@ -42,10 +43,18 @@ export function Now({
   on: boolean;
   /** False while the body is out of sight. */
   bodyOn: boolean;
+  /** Goes up when the shape may have changed. */
+  changes: number;
 }) {
   return (
     <>
-      <Body owner={owner} live={live} subscribe={data.subscribe} on={on && bodyOn} />
+      <Body
+        owner={owner}
+        live={live}
+        subscribe={data.subscribe}
+        on={on && bodyOn}
+        changes={changes}
+      />
       {on && <Metrics live={live} watches={data.watches} today={today} />}
       {devices.map((device) => (
         <WatchCard
