@@ -170,6 +170,7 @@ function Charts({
           metric={metric}
           {...metrics[metric.name]!}
           ticks={ticks}
+          named={days > 1}
           nameOf={nameOf}
         />
       ))}

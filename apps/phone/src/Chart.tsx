@@ -50,12 +50,15 @@ export function Chart({
   whole,
   rows,
   ticks,
+  named,
   nameOf,
 }: {
   metric: Metric;
   whole: Average;
   rows: Average[];
   ticks: string[];
+  /** The ticks name what is between two lines, like days, and not the lines, like hours. */
+  named: boolean;
   /** When a row was, in words. */
   nameOf: (row: number) => string;
 }) {
@@ -105,7 +108,7 @@ export function Chart({
       </View>
       <View style={[styles.head, styles.ticks]}>
         {ticks.map((tick, i) => (
-          <Text key={i} style={styles.tick}>
+          <Text key={i} style={[styles.tick, named && styles.named]}>
             {tick}
           </Text>
         ))}
@@ -174,6 +177,7 @@ const styles = StyleSheet.create({
   },
   high: { top: 0 },
   low: { bottom: 0 },
-  ticks: { marginRight: SIDE, marginTop: 4, borderTopWidth: 1, borderTopColor: color.line },
+  ticks: { gap: 0, marginRight: SIDE, marginTop: 4, borderTopWidth: 1, borderTopColor: color.line },
+  named: { flex: 1 },
   tick: { fontSize: 12, lineHeight: 18, color: color.quiet },
 });
