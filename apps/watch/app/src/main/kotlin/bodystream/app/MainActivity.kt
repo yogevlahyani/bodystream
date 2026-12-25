@@ -217,7 +217,12 @@ class MainActivity : Activity() {
             state.setTextColor(Ui.RED)
             big.setTextColor(Ui.TEXT)
             big.say(service.bpm?.let { "$it bpm" })
-            small.say(note ?: "${service.counts.size} kinds of data coming in")
+            val label = labels(this).running(System.currentTimeMillis())
+            small.say(
+                note ?: label?.let { "${it.name ?: "Label"}, ${elapsed(System.currentTimeMillis() - it.startsAt)}" }
+                    ?: "${service.counts.size} kinds of data coming in",
+            )
+            showLabelButton(label != null)
             showMain(if (service.finishing) "Saving" else "Stop", Ui.SURFACE, Ui.TEXT)
         } else {
             state.say(if (settings.lastUpload > 0 || paired) "Not recording" else "Bodystream")
@@ -228,7 +233,6 @@ class MainActivity : Activity() {
         }
         warning.say(listOfNotNull(settings.sensorProblem, settings.uploadProblem).joinToString("\n\n"))
         val recording = service != null
-        if (recording) showLabelButton()
         only(
             *listOfNotNull(
                 main,
@@ -242,11 +246,9 @@ class MainActivity : Activity() {
         if (paired) send.detail(sendDetail())
     }
 
-    private fun showLabelButton() {
-        val label = labels(this).running(System.currentTimeMillis())
-        if (label != null) {
-            val time = elapsed(System.currentTimeMillis() - label.startsAt)
-            labelButton.say("End ${label.name ?: "label"}, $time")
+    private fun showLabelButton(running: Boolean) {
+        if (running) {
+            labelButton.say("End label")
             labelButton.fill(Ui.ACCENT)
             labelButton.setTextColor(Ui.ON_COLOR)
         } else {
