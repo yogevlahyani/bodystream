@@ -18,6 +18,11 @@
         <button role="radio" aria-checked="true" data-inside="yes">Inside</button>
         <button role="radio" aria-checked="false" data-inside="no">Skin</button>
       </div>
+      <button id="open" aria-label="Show on the whole screen" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M12 3h5v5M17 3l-6 6M8 17H3v-5M3 17l6-6" />
+        </svg>
+      </button>
       <button class="tag" id="heart" hidden>
         <b id="bpm"></b> <span id="heart-note">bpm</span>
       </button>
@@ -29,8 +34,11 @@
       <dl id="values"></dl>
       <p id="trained" hidden></p>
       <p id="drawn">
-        Only drawn, not measured: the organs, the vessels, the breathing, and how fast the pulse
-        travels.
+        <span class="long"
+          >Only drawn, not measured: the organs, the vessels, the breathing, and how fast the pulse
+          travels.</span
+        >
+        <span class="short">Organs, vessels and breathing are drawn, not measured.</span>
       </p>
       <button id="shape"><span id="measures">Set your shape</span> <span>Edit</span></button>
     </section>

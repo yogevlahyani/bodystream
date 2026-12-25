@@ -4,7 +4,7 @@ import type { Sets } from './muscles.js';
 import { makeScene, readOrgans } from './scene.js';
 import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
 import { Reader, type Values } from './signals.js';
-import { openSource, type Shape } from './source.js';
+import { openInApp, openSource, type Shape } from './source.js';
 
 const $ = <T extends Element = HTMLElement>(id: string) =>
   document.getElementById(id) as unknown as T;
@@ -25,16 +25,34 @@ const file = async (name: string) => {
   return response.arrayBuffer();
 };
 
+const asked = new URLSearchParams(location.search);
+/** A part of the app's main page, which has the other values itself. */
+const small = asked.has('small');
+document.documentElement.classList.toggle('small', small);
+/** Milliseconds between two pictures there, to go easy on the battery. */
+const SMALL_FRAME = 30;
+
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $<HTMLCanvasElement>('body');
 
 async function start() {
   let sets: Sets | undefined;
   let light: (sets: Sets) => void = () => undefined;
+  let reshape: (shape: Shape) => void = () => undefined;
+  let run: () => void = () => undefined;
+  let paused = false;
   const [source, organs] = await Promise.all([
-    openSource(take, (next) => {
-      sets = next;
-      light(next);
+    openSource({
+      take,
+      train(next) {
+        sets = next;
+        light(next);
+      },
+      reshape: (next) => reshape(next),
+      pause(next) {
+        paused = next;
+        run();
+      },
     }),
     file('organs.bin').then(readOrgans),
   ]);
@@ -68,6 +86,11 @@ async function start() {
   new ResizeObserver(resize).observe(canvas);
   resize();
   await show(shape ?? DEMO_SHAPE, true);
+  reshape = (next) => {
+    if (JSON.stringify(next) === JSON.stringify(shape)) return;
+    shape = next;
+    void show(next, true);
+  };
 
   let looking: 'heart' | 'wrist' | undefined;
   for (const name of ['heart', 'wrist'] as const)
@@ -82,7 +105,9 @@ async function start() {
       scene.setInside(button.dataset['inside'] === 'yes');
     };
 
-  form(
+  $('open').hidden = !small;
+  $('open').onclick = () => openInApp(false);
+  const edit = form(
     () => shape,
     async (next) => {
       await source.save(next);
@@ -90,12 +115,16 @@ async function start() {
       await show(next);
     },
   );
+  $('shape').onclick = small ? () => openInApp(true) : edit;
+  if (asked.has('edit')) edit();
 
   const reader = new Reader(() => shape?.wrist ?? 'left');
   let last = performance.now();
   let writtenAt = 0;
-  requestAnimationFrame(function frame(time) {
-    requestAnimationFrame(frame);
+  let next = 0;
+  const frame = (time: number) => {
+    next = requestAnimationFrame(frame);
+    if (small && time - last < SMALL_FRAME) return;
     const now = Date.now();
     // More than one watch: the one that said something last.
     const samples = [...watches.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -108,7 +137,14 @@ async function start() {
     if (time - writtenAt < 250) return;
     writtenAt = time;
     write(values, !samples ? 'waiting' : !live ? 'stopped' : source.madeUp ? 'madeUp' : 'live');
-  });
+  };
+  run = () => {
+    cancelAnimationFrame(next);
+    if (paused) return;
+    last = performance.now();
+    next = requestAnimationFrame(frame);
+  };
+  run();
 }
 
 const NOTHING = {
@@ -246,7 +282,7 @@ function form(current: () => Shape | null, save: (shape: Shape) => Promise<void>
         : 'Calculated';
   };
   fields.oninput = estimate;
-  $('shape').onclick = () => {
+  const open = () => {
     for (const [name, value] of Object.entries(current() ?? {}))
       field(name).value = value === null ? '' : String(value);
     $('problem').textContent = '';
@@ -267,6 +303,7 @@ function form(current: () => Shape | null, save: (shape: Shape) => Promise<void>
       button.disabled = false;
     }
   };
+  return open;
 }
 
 start().catch((error: unknown) => {

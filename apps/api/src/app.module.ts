@@ -2,6 +2,7 @@ import { Controller, type DynamicModule, Get, Inject, Module } from '@nestjs/com
 import { sql } from 'drizzle-orm';
 import { ActivityController } from './activity.controller.js';
 import { AUTH, createAuth } from './auth.js';
+import { AveragesController } from './averages.controller.js';
 import { AveragesService } from './averages.service.js';
 import { BodyController, BodyPageController } from './body.controller.js';
 import { BlocksController } from './blocks.controller.js';
@@ -43,6 +44,7 @@ export class AppModule {
         BlocksController,
         LabelsController,
         ActivityController,
+        AveragesController,
         WatchController,
         BodyController,
         BodyPageController,

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const color = {
+export const color = {
   background: '#F3F6F6',
   card: '#FFFFFF',
   text: '#12292E',
@@ -21,27 +21,166 @@ const color = {
   line: '#D5DEDF',
 };
 
-/** The color of a moving line. */
-export const wave = color.accent;
+export const Screen = (props: PageProps) => (
+  <SafeAreaView style={styles.screen}>
+    <Page {...props} />
+  </SafeAreaView>
+);
 
-export function Screen({
+type PageProps = PropsWithChildren<
+  Pick<ComponentProps<typeof ScrollView>, 'refreshControl' | 'onScroll'>
+>;
+
+/** What scrolls, above the keyboard. */
+export const Page = ({ children, ...props }: PageProps) => (
+  <KeyboardAvoidingView style={styles.fill} behavior="padding">
+    <ScrollView
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={100}
+      {...props}
+    >
+      {children}
+    </ScrollView>
+  </KeyboardAvoidingView>
+);
+
+/** The pages of the app, with their names at the bottom. A hidden page keeps what it shows. */
+export function Tabs<Name extends string>({
+  names,
+  shown,
+  onShow,
   children,
-  refreshControl,
-}: PropsWithChildren<{ refreshControl?: ReactElement }>) {
+}: PropsWithChildren<{ names: readonly Name[]; shown: Name; onShow: (name: Name) => void }>) {
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.screen} behavior="padding">
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={refreshControl as ComponentProps<typeof ScrollView>['refreshControl']}
-        >
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <View style={styles.fill}>{children}</View>
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {names.map((name) => (
+          <Pressable
+            key={name}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: name === shown }}
+            onPress={() => onShow(name)}
+            style={({ pressed }) => [styles.tab, pressed && styles.faded]}
+          >
+            <View style={[styles.tabPill, name === shown && styles.tabPillShown]}>
+              <Text style={[styles.tabText, name === shown && styles.tabTextShown]}>{name}</Text>
+            </View>
+          </Pressable>
+        ))}
+      </View>
     </SafeAreaView>
   );
 }
+
+export const Hideable = ({ hidden, children }: PropsWithChildren<{ hidden: boolean }>) => (
+  <View style={hidden ? styles.hidden : styles.fill}>{children}</View>
+);
+
+/** Cards side by side, two in a row. */
+export const Tiles = ({ children }: PropsWithChildren) => (
+  <View style={styles.tiles}>{children}</View>
+);
+
+/** One value. The dot says that it's from this moment. */
+export const Tile = ({
+  label,
+  value,
+  detail,
+  live,
+  wide,
+  children,
+}: PropsWithChildren<{
+  label: string;
+  value: string | null;
+  detail: string;
+  live: boolean;
+  wide?: boolean;
+}>) => (
+  <View
+    style={[styles.card, styles.tile, wide && styles.tileWide]}
+    accessible
+    accessibilityLabel={`${label}: ${value ?? 'nothing'}`}
+    accessibilityHint={detail}
+  >
+    <View style={styles.live}>
+      <Text style={[styles.quiet, styles.rowLabel]}>{label}</Text>
+      {live && <View style={styles.liveDot} />}
+    </View>
+    <Text
+      style={[styles.tileValue, value === null && styles.missing]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+    >
+      {value ?? '–'}
+    </Text>
+    {children}
+    <Text style={styles.tileDetail}>{detail}</Text>
+  </View>
+);
+
+/** A few answers of which one is chosen. */
+export const Switcher = <Name extends string>({
+  names,
+  shown,
+  onShow,
+}: {
+  names: readonly Name[];
+  shown: Name;
+  onShow: (name: Name) => void;
+}) => (
+  <View style={styles.switcher} accessibilityRole="radiogroup">
+    {names.map((name) => (
+      <Pressable
+        key={name}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: name === shown }}
+        onPress={() => onShow(name)}
+        style={[styles.switch, name === shown && styles.switchShown]}
+      >
+        <Text style={[styles.switchText, name === shown && styles.tabTextShown]}>{name}</Text>
+      </Pressable>
+    ))}
+  </View>
+);
+
+interface Step {
+  label: string;
+  /** Undefined at the end. */
+  onPress: (() => void) | undefined;
+}
+
+/** Steps through time, with where it is in the middle. */
+export const Stepper = ({
+  children,
+  back,
+  forward,
+}: {
+  children: string;
+  back: Step;
+  forward: Step;
+}) => {
+  const arrow = (sign: string, { label, onPress }: Step) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !onPress }}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.step, (pressed || !onPress) && styles.faded]}
+    >
+      <Text style={styles.stepText}>{sign}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={styles.titleBar}>
+      {arrow('‹', back)}
+      <Heading>{children}</Heading>
+      {arrow('›', forward)}
+    </View>
+  );
+};
 
 /** A screen that fills itself, for something that scrolls or turns on its own. */
 export const FullScreen = ({ children }: PropsWithChildren) => (
@@ -283,6 +422,36 @@ export function Button({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.background },
+  fill: { flex: 1 },
+  hidden: { display: 'none' },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: color.card,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+  },
+  tab: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center' },
+  tabPill: { borderRadius: 18, paddingHorizontal: 18, paddingVertical: 7 },
+  tabPillShown: { backgroundColor: '#E1EEEE' },
+  tabText: { fontSize: 15, color: color.quiet },
+  tabTextShown: { color: color.accent, fontWeight: '600' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tile: { flexBasis: '40%', flexGrow: 1, padding: 14, gap: 2 },
+  tileWide: { flexBasis: '100%' },
+  tileValue: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '600',
+    color: color.text,
+    fontVariant: ['tabular-nums'],
+  },
+  tileDetail: { fontSize: 13, lineHeight: 18, color: color.quiet },
+  switcher: { flexDirection: 'row', padding: 3, borderRadius: 22, backgroundColor: '#E3EAEB' },
+  switch: { flex: 1, minHeight: 40, borderRadius: 20, justifyContent: 'center' },
+  switchShown: { backgroundColor: color.card },
+  switchText: { textAlign: 'center', fontSize: 15, color: color.quiet },
+  step: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  stepText: { fontSize: 30, lineHeight: 34, color: color.accent },
   content: { padding: 20, gap: 16 },
   card: {
     backgroundColor: color.card,

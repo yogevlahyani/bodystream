@@ -1,48 +1,37 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { serverAhead } from './api';
-import { liveLines, seconds } from './format';
+import { seconds } from './format';
 import type { Read, Samples } from '@bodystream/live';
-import { Group, Inside, Row, Small, wave } from './ui';
+import { color, Inside, Row, Small } from './ui';
 
 const FRAME_MILLIS = 50;
 const WINDOW_MILLIS = 4_000;
 const POINTS = 100;
-const HEIGHT = 56;
+const HEIGHT = 48;
 const THICK = 2;
 /** So that the noise of a watch on a table doesn't fill the whole height. */
 const LEAST = { ppg: 200, accelerometer: 400 };
 
-const green: Read = ([, value]) => value ?? null;
-const pull: Read = ([, x, y, z]) => Math.hypot(x ?? 0, y ?? 0, z ?? 0);
+const READ: Record<keyof typeof LEAST, Read> = {
+  ppg: ([, green]) => green ?? null,
+  accelerometer: ([, x, y, z]) => Math.hypot(x ?? 0, y ?? 0, z ?? 0),
+};
 
-/** What the watch feels this moment, and how far behind it is. */
-export function RealTime({ samples }: { samples: Samples }) {
+/** How far the picture is behind the watch. */
+export function Behind({ samples }: { samples: Samples }) {
   const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
   const measured = samples.measured('ppg', serverAhead());
+  if (!measured) return null;
   return (
     <>
-      <Group>Your pulse, from the light signal</Group>
-      <Wave samples={samples} stream="ppg" read={green} />
-      <Group>Your wrist's movement</Group>
-      <Wave samples={samples} stream="accelerometer" read={pull} />
-      {liveLines(samples.newest(now)).map((line) => (
-        <Row key={line.label} {...line} />
-      ))}
-      {measured && (
-        <Row
-          label="Behind your watch"
-          value={seconds(measured.delay)}
-          open={open}
-          onPress={() => setOpen(!open)}
-        />
-      )}
-      {measured && open && (
+      <Row
+        label="Behind your watch"
+        value={seconds(measured.delay)}
+        open={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open && (
         <Inside>
           <Small
             start="Waiting on the watch"
@@ -57,15 +46,7 @@ export function RealTime({ samples }: { samples: Samples }) {
 }
 
 /** The last seconds as a moving line. */
-function Wave({
-  samples,
-  stream,
-  read,
-}: {
-  samples: Samples;
-  stream: keyof typeof LEAST;
-  read: Read;
-}) {
+export function Wave({ samples, stream }: { samples: Samples; stream: keyof typeof LEAST }) {
   const [line, setLine] = useState<(number | null)[]>([]);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -75,10 +56,10 @@ function Wave({
       const now = Date.now();
       if (now - drawnAt < FRAME_MILLIS) return;
       drawnAt = now;
-      setLine(samples.line(stream, read, WINDOW_MILLIS, POINTS, now));
+      setLine(samples.line(stream, READ[stream], WINDOW_MILLIS, POINTS, now));
     });
     return () => cancelAnimationFrame(frame);
-  }, [samples, stream, read]);
+  }, [samples, stream]);
   return (
     <View
       style={styles.wave}
@@ -138,7 +119,7 @@ const styles = StyleSheet.create({
     top: -THICK / 2,
     width: 1,
     height: THICK,
-    backgroundColor: wave,
+    backgroundColor: color.accent,
   },
   none: { opacity: 0 },
 });

@@ -263,6 +263,7 @@ describe('asking', () => {
   const at = (minutes: number) => new Date(noon + minutes * 60_000).toISOString();
   let ana: string;
   let ben: string;
+  let person: Record<string, string>;
 
   /** Five minutes of heart rate, a still wrist and a running step counter. */
   const five = (start: number, bpm: number, steps: number) => {
@@ -302,7 +303,7 @@ describe('asking', () => {
   };
 
   beforeAll(async () => {
-    const user = await newUser(app, 'ana@example.com');
+    const user = (person = await newUser(app, 'ana@example.com'));
     const device = await newDevice(app, user, "Ana's watch");
     await upload(app, device, 0, five(noon, 60, 1000)).expect(201);
     await upload(app, device, 1, five(noon + 5 * 60_000, 120, 1100)).expect(201);
@@ -325,6 +326,30 @@ describe('asking', () => {
   });
 
   const period = { from: at(0), to: at(25), timezone: 'UTC' };
+
+  test('the phone app gets the same averages, with gaps as gaps', async () => {
+    const ask = (every: number, to = at(25)) =>
+      app.http.get(`/v1/averages?from=${at(0)}&to=${to}&every=${every}`).set(person);
+    const { body } = await ask(5).expect(200);
+    expect(body.waiting).toBe(0);
+    expect(body.metrics.heart_rate).toEqual({
+      whole: [90, 60, 120],
+      rows: [[60, 60, 60], [120, 120, 120], null, null, [90, 90, 90]],
+    });
+    expect(body.metrics.movement.rows[0]).toEqual([0, 0, 0]);
+    expect(body.metrics.steps.rows[1]).toEqual([100, null, null]);
+    expect(body.metrics.blood_oxygen).toEqual({ whole: null, rows: Array(5).fill(null) });
+
+    const other = await newUser(app, 'cy@example.com');
+    const theirs = await app.http
+      .get(`/v1/averages?from=${at(0)}&to=${at(25)}&every=5`)
+      .set(other)
+      .expect(200);
+    expect(theirs.body.metrics.heart_rate.whole).toBeNull();
+    await app.http.get(`/v1/averages?from=${at(0)}&to=${at(25)}&every=5`).expect(401);
+    await ask(1, at(10_000)).expect(400);
+    await ask(5, at(-5)).expect(400);
+  });
 
   test('a table says what is missing instead of filling it', async () => {
     const table = await call(ana, 'get_averages', {

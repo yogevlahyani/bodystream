@@ -35,28 +35,37 @@ export async function readLive(take: (message: LiveMessage) => void, signal: Abo
   }
 }
 
-/** The live samples of each watch, by its id, while the app is on screen. */
-export function useLive(): Map<string, Samples> {
-  const watches = useRef(new Map<string, Samples>());
-  const [, setCount] = useState(0);
+type Take = (message: LiveMessage) => void;
 
-  useLiveMessages(
-    useCallback((message) => {
-      const known = watches.current.get(message.watch);
-      const samples = known ?? new Samples();
-      samples.add(message);
-      if (known) return;
-      watches.current.set(message.watch, samples);
-      setCount((count) => count + 1);
-    }, []),
-  );
-
-  return watches.current;
+export interface LiveData {
+  /** The last samples of each watch, by its id. */
+  watches: Map<string, Samples>;
+  /** Every message as it comes in, until the answer is called. */
+  subscribe: (take: Take) => () => void;
 }
 
-/** Keeps the connection open while the app is on screen. Each message goes to [take]. */
-export function useLiveMessages(take: (message: LiveMessage) => void) {
+/** What the watches send at this moment, while the app is on screen and [on]. */
+export function useLive(on: boolean): LiveData {
+  const watches = useRef(new Map<string, Samples>());
+  const takers = useRef(new Set<Take>());
+  const [, setCount] = useState(0);
+
+  const take = useCallback((message: LiveMessage) => {
+    const known = watches.current.get(message.watch);
+    const samples = known ?? new Samples();
+    samples.add(message);
+    for (const each of takers.current) each(message);
+    if (known) return;
+    watches.current.set(message.watch, samples);
+    setCount((count) => count + 1);
+  }, []);
+  const subscribe = useCallback((each: Take) => {
+    takers.current.add(each);
+    return () => void takers.current.delete(each);
+  }, []);
+
   useEffect(() => {
+    if (!on) return;
     let open: AbortController | undefined;
     const start = async () => {
       const mine = (open = new AbortController());
@@ -82,5 +91,7 @@ export function useLiveMessages(take: (message: LiveMessage) => void) {
       open?.abort();
       subscription.remove();
     };
-  }, [take]);
+  }, [on, take]);
+
+  return { watches: watches.current, subscribe };
 }

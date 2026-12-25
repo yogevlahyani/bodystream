@@ -6,7 +6,6 @@ import {
   duration,
   labelTime,
   lacksBodySensors,
-  liveLines,
   notRecording,
   parseClock,
 } from '../src/format';
@@ -69,16 +68,6 @@ test('says when each recording happened', () => {
     recordings: { ppg: [{ from: +at(7, 5), to: +at(7, 7), count: 3_000 }] },
   });
   expect(allDay[1]!.times).toEqual([{ at: '07:05 – 07:07', length: '2 min' }]);
-});
-
-test('puts live values into words, and leaves out what makes no sense', () => {
-  expect(
-    liveLines({ heart_rate: [61, 1], accelerometer: [0, 0, 4_096], skin_temperature: [0, 0, -1] }),
-  ).toEqual([
-    { label: 'Heart rate', value: '61 bpm' },
-    { label: 'Movement', value: '1.00 g' },
-  ]);
-  expect(liveLines({ heart_rate: [0, -3] })).toEqual([{ label: 'Heart rate', value: 'Measuring' }]);
 });
 
 test('reads and writes times of the day', () => {
