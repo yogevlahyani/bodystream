@@ -22,7 +22,7 @@ import {
   messageOf,
 } from './format';
 import { MarkPanel } from './MarkPanel';
-import { METRICS } from './metrics';
+import { ESTIMATED, METRICS } from './metrics';
 import { PhoneDay } from './PhoneDay';
 import { closer, isIn, lengthOf, moved, type Range, rowMinutes } from './range';
 import { type Mark, marksOf } from './saved';
@@ -324,6 +324,7 @@ function Charts({
           {...marking}
         />
       ))}
+      {metrics['breathing_rate']?.whole && <Quiet>{ESTIMATED}</Quiet>}
       {there.length === 0 ? (
         <Quiet>Nothing from the watch.</Quiet>
       ) : (
