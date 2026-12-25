@@ -27,12 +27,15 @@ interface Props {
 export function Body({
   on,
   changes,
+  onTouch,
   ...props
 }: Props & {
   /** False while nobody can see it. */
   on: boolean;
   /** Goes up when the shape may have changed elsewhere. */
   changes: number;
+  /** True while a finger is on it. */
+  onTouch: (touched: boolean) => void;
 }) {
   const [open, setOpen] = useState<'look' | 'edit'>();
   /** And here, when it may have changed on the whole screen. */
@@ -43,7 +46,13 @@ export function Body({
   };
   return (
     <>
-      <View style={styles.small}>
+      <View
+        testID="body"
+        style={styles.small}
+        onTouchStart={() => onTouch(true)}
+        onTouchEnd={({ nativeEvent }) => nativeEvent.touches.length === 0 && onTouch(false)}
+        onTouchCancel={() => onTouch(false)}
+      >
         <BodyPage
           {...props}
           query="?small"
@@ -67,7 +76,13 @@ export function Body({
 }
 
 type FromPage =
-  { type: 'ready' } | { type: 'save'; shape: Shape } | { type: 'open'; edit: boolean };
+  | { type: 'ready' }
+  | { type: 'save'; shape: Shape }
+  | { type: 'open'; edit: boolean }
+  | { type: 'free'; areas: Area[] };
+
+/** Where it starts, from the left and from the top, and how wide and high it is. */
+type Area = [x: number, y: number, width: number, height: number];
 
 /** The server's page draws the body. It gets the values from here, and never the login. */
 function BodyPage({
@@ -90,6 +105,7 @@ function BodyPage({
   const heardAt = useRef(0);
   const shaped = useRef({ at: 0, changes: 0 });
   const [problem, setProblem] = useState('');
+  const [free, setFree] = useState<Area[]>([]);
   const home = `${getServer()}/body/`;
   const origin = originOf(home);
 
@@ -141,6 +157,7 @@ function BodyPage({
     if (originOf(nativeEvent.url) !== origin) return;
     const said = JSON.parse(nativeEvent.data) as FromPage;
     if (said.type === 'open') return onOpen?.(said.edit ? 'edit' : 'look');
+    if (said.type === 'free') return setFree(said.areas);
     try {
       if (said.type === 'ready') return await sendShape();
       await saveShape(said.shape);
@@ -159,28 +176,41 @@ function BodyPage({
           <Problem>{problem}</Problem>
         </View>
       )}
-      <WebView<object>
-        ref={page}
-        style={styles.page}
-        source={{ uri: home + query }}
-        originWhitelist={['*']}
-        setSupportMultipleWindows={false}
-        overScrollMode="never"
-        onShouldStartLoadWithRequest={({ url }) => {
-          if (url.startsWith(home)) return true;
-          void Linking.openURL(url).catch(() => undefined);
-          return false;
-        }}
-        onMessage={(event) => void listen(event)}
-        onError={() => setProblem("Can't reach the server")}
-        onHttpError={({ nativeEvent }) =>
-          setProblem(
-            nativeEvent.statusCode === 404
-              ? 'This server is older than the app and has no body yet.'
-              : `The server answered ${nativeEvent.statusCode}`,
-          )
-        }
-      />
+      <View style={styles.whole}>
+        <WebView<object>
+          ref={page}
+          style={styles.page}
+          source={{ uri: home + query }}
+          originWhitelist={['*']}
+          setSupportMultipleWindows={false}
+          overScrollMode="never"
+          // Android then never takes a finger away from it to scroll what is around it.
+          nestedScrollEnabled={free.length > 0}
+          onShouldStartLoadWithRequest={({ url }) => {
+            if (url.startsWith(home)) return true;
+            void Linking.openURL(url).catch(() => undefined);
+            return false;
+          }}
+          onMessage={(event) => void listen(event)}
+          onError={() => setProblem("Can't reach the server")}
+          onHttpError={({ nativeEvent }) =>
+            setProblem(
+              nativeEvent.statusCode === 404
+                ? 'This server is older than the app and has no body yet.'
+                : `The server answered ${nativeEvent.statusCode}`,
+            )
+          }
+        />
+        {/* Beside the body, nothing of the page gets the finger, and so it scrolls. */}
+        {free.map(([left, top, width, height]) => (
+          <View
+            key={`${left} ${top}`}
+            testID="free"
+            collapsable={false}
+            style={[styles.free, { left, top, width, height }]}
+          />
+        ))}
+      </View>
     </>
   );
 }
@@ -212,5 +242,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.card,
   },
   bar: { paddingHorizontal: 16, paddingVertical: 8 },
+  whole: { flex: 1 },
+  free: { position: 'absolute' },
   page: { flex: 1, backgroundColor: 'transparent' },
 });

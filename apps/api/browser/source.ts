@@ -2,6 +2,7 @@ import type { LiveMessage } from '@bodystream/live';
 import { demo, DEMO_SETS, DEMO_SHAPE } from './demo.js';
 import type { Sets } from './muscles.js';
 import type { Measures } from './shape.js';
+import type { Area } from './touch.js';
 
 export interface Shape extends Measures {
   /** Where the watch is. */
@@ -63,11 +64,20 @@ export function openSource(page: Page): Promise<Source> {
   return app ? fromApp(app, page) : fromServer(take);
 }
 
+const tell = (message: object) =>
+  (window as { ReactNativeWebView?: App }).ReactNativeWebView?.postMessage(JSON.stringify(message));
+
 /** Asks the app to show this page on the whole screen. */
-export const openInApp = (edit: boolean) =>
-  (window as { ReactNativeWebView?: App }).ReactNativeWebView?.postMessage(
-    JSON.stringify({ type: 'open', edit }),
-  );
+export const openInApp = (edit: boolean) => tell({ type: 'open', edit });
+
+let told = '';
+/** Where a finger is for the app and not for the body. */
+export function tellFree(areas: Area[]) {
+  const text = JSON.stringify(areas);
+  if (text === told) return;
+  told = text;
+  tell({ type: 'free', areas });
+}
 
 function fromApp(app: App, page: Page) {
   return new Promise<Source>((resolve, reject) => {

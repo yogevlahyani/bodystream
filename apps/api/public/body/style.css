@@ -23,12 +23,15 @@ body {
   background: linear-gradient(#fff, #e4edee);
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+  /* A finger that rests before it turns the body would select a word. */
+  user-select: none;
 }
 main {
   position: relative;
   width: min(100%, 640px);
   justify-self: center;
   min-height: 0;
+  overflow: clip;
 }
 #body,
 #lines {
@@ -303,9 +306,9 @@ input[type='number'] {
     height: 24px;
   }
 }
-/* In the app's main page. */
-.small #body {
-  touch-action: pan-y !important; /* The controls set their own. */
+/* In the app's main page. The app scrolls, and this page never does. */
+.small {
+  touch-action: none;
 }
 .small #open {
   top: auto;
@@ -350,4 +353,8 @@ input[type='number'] {
 .small #shape {
   margin-top: 6px;
   padding-top: 6px;
+}
+.small #shape span:last-child {
+  margin: -6px -12px -10px -48px;
+  padding: 6px 12px 10px 48px;
 }

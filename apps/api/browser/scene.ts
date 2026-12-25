@@ -526,7 +526,16 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     camera.position.copy(going.target).addScaledVector(away, going.distance);
     going = undefined;
   }
-  controls.addEventListener('start', () => (going = undefined));
+  let held = false;
+  let letGoAt = -Infinity;
+  controls.addEventListener('start', () => {
+    going = undefined;
+    held = true;
+  });
+  controls.addEventListener('end', () => {
+    held = false;
+    letGoAt = performance.now();
+  });
 
   function anchor(name: 'heart' | 'wrist') {
     if (name === 'wrist') return bent(rest.at);
@@ -620,6 +629,28 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.setViewOffset(width, height, 0, -top / 2, width, height);
+    },
+    /** While a finger turns it, and until it has come to rest. */
+    isTurning: () => held || performance.now() - letGoAt < 1_000,
+    /** From where to where the body is on the canvas, in pixels, in each row of this height. */
+    rows(height: number) {
+      const rows: [number, number][] = [];
+      const places = skin.getAttribute('position');
+      const forearm = skin.getAttribute('forearm');
+      const { clientWidth, clientHeight } = canvas;
+      const at = new THREE.Vector3();
+      camera.updateMatrixWorld();
+      for (let i = 0; i < places.count; i++) {
+        at.fromBufferAttribute(places, i);
+        if (forearm.getX(i) * shared.uSide.value > 0.5) at.copy(bent(at));
+        at.project(camera);
+        const x = ((at.x + 1) / 2) * clientWidth;
+        const y = Math.floor((((1 - at.y) / 2) * clientHeight) / height);
+        const row = (rows[y] ??= [x, x]);
+        row[0] = Math.min(row[0], x);
+        row[1] = Math.max(row[1], x);
+      }
+      return rows;
     },
     /** Where a part is on the screen, in pixels, or null if it is outside. */
     where(name: 'heart' | 'wrist') {

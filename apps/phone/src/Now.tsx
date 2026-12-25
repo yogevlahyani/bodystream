@@ -34,6 +34,7 @@ export function Now({
   on,
   bodyOn,
   changes,
+  onTouchBody,
 }: {
   owner: string;
   devices: Device[];
@@ -46,6 +47,7 @@ export function Now({
   bodyOn: boolean;
   /** Goes up when the shape may have changed. */
   changes: number;
+  onTouchBody: (touched: boolean) => void;
 }) {
   return (
     <>
@@ -55,6 +57,7 @@ export function Now({
         subscribe={data.subscribe}
         on={on && bodyOn}
         changes={changes}
+        onTouch={onTouchBody}
       />
       {on && (
         <Metrics live={live} watches={data.watches} breathing={data.breathing} today={today} />

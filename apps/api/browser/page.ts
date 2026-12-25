@@ -4,7 +4,8 @@ import { MUSCLES, type Sets } from './muscles.js';
 import { makeScene, readOrgans } from './scene.js';
 import { estimateBodyFat, makeBody, type Model, readModel } from './shape.js';
 import { Reader, type Values } from './signals.js';
-import { openInApp, openSource, type Shape } from './source.js';
+import { openInApp, openSource, type Shape, tellFree } from './source.js';
+import { freeAreas, ROW } from './touch.js';
 
 const $ = <T extends Element = HTMLElement>(id: string) =>
   document.getElementById(id) as unknown as T;
@@ -33,6 +34,8 @@ document.documentElement.classList.toggle('small', small);
 const SMALL_FRAME = 30;
 /** What the switch covers at the top. On the small page it is under the body. */
 const COVERED = small ? 0 : 64;
+/** What a finger there is for, besides the body. Beside the word Edit there is room to scroll. */
+const TAPPED = 'button:not(#shape), #shape span:last-child';
 if (small) $('state').after($('look'));
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -124,10 +127,11 @@ async function start() {
   const reader = new Reader(() => shape?.wrist ?? 'left');
   let last = performance.now();
   let writtenAt = 0;
+  let toldAt = 0;
   let next = 0;
   const frame = (time: number) => {
     next = requestAnimationFrame(frame);
-    if (small && time - last < SMALL_FRAME) return;
+    if (small && !scene.isTurning() && time - last < SMALL_FRAME) return;
     const now = Date.now();
     // More than one watch: the one that said something last.
     const samples = [...watches.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -136,6 +140,10 @@ async function start() {
     scene.draw(time, Math.min(0.1, (time - last) / 1_000), signals);
     last = time;
     tags(scene, values);
+    if (small && !scene.isTurning() && time - toldAt > 500) {
+      toldAt = time;
+      tellFree(freeAreas(canvas, scene.rows(ROW), document.querySelectorAll(TAPPED)));
+    }
     drawWave(wave);
     if (time - writtenAt < 250) return;
     writtenAt = time;

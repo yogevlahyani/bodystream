@@ -69,6 +69,18 @@ export async function openBrowser(command: string) {
       await send('Page.addScriptToEvaluateOnNewDocument', { source });
     },
     run,
+    /** One finger, from one place on the page to another. */
+    drag: async (from: [number, number], to: [number, number]) => {
+      const touch = (type: string, touchPoints: object[]) =>
+        send('Input.dispatchTouchEvent', { type, touchPoints });
+      const at = (part: number) => ({
+        x: from[0] + (to[0] - from[0]) * part,
+        y: from[1] + (to[1] - from[1]) * part,
+      });
+      await touch('touchStart', [at(0)]);
+      for (let i = 1; i <= 8; i++) await touch('touchMove', [at(i / 8)]);
+      await touch('touchEnd', []);
+    },
     until: (expression: string) =>
       expect.poll(() => run(expression), { timeout: 20_000 }).toBeTruthy(),
     close: async () => {

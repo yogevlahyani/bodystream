@@ -127,7 +127,9 @@ test.skipIf(!chrome)(
       await browser.run(
         `document.getElementById('open').click(), document.getElementById('shape').click()`,
       );
-      expect(await browser.run(`JSON.stringify(window.told.slice(1))`)).toBe(
+      expect(
+        await browser.run(`JSON.stringify(window.told.filter(({ type }) => type === 'open'))`),
+      ).toBe(
         JSON.stringify([
           { type: 'open', edit: false },
           { type: 'open', edit: true },
@@ -142,6 +144,23 @@ test.skipIf(!chrome)(
       expect(await browser.run(text('state'))).toMatch(/^Waiting/);
       await browser.run(`window.say({ type: 'pause', paused: false })`);
       await browser.until(`${text('bpm')} === '73'`);
+      // A finger on the body tilts it. Beside it and between the buttons, the app scrolls.
+      const free = `JSON.stringify(window.told.findLast(({ type }) => type === 'free').areas)`;
+      const isFree = async (x: number, y: number) =>
+        (JSON.parse(String(await browser.run(free))) as number[][]).some(
+          ([left, top, width, height]) =>
+            x >= left! && x < left! + width! && y >= top! && y < top! + height!,
+        );
+      expect(await isFree(195, 250)).toBe(false);
+      expect(await isFree(12, 500)).toBe(true);
+      const button = `document.getElementById('open').getBoundingClientRect()`;
+      const [x, y] = [await browser.run(`${button}.x`), await browser.run(`${button}.y`)];
+      expect(await isFree(Number(x) + 10, Number(y) + 10)).toBe(false);
+      const line = `document.querySelector('#lines path').getAttribute('d')`;
+      const before = await browser.run(line);
+      expect(before).toMatch(/^M/);
+      await browser.drag([195, 300], [195, 220]);
+      await browser.until(`${line} !== '${before}'`);
       const lighter = { ...shape, weight: 75 };
       await browser.run(`window.say(${JSON.stringify({ type: 'shape', shape: lighter })})`);
       await browser.until(`${text('measures')} === '180 cm · 75 kg · 15% fat'`);
