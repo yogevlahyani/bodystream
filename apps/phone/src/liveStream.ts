@@ -52,10 +52,17 @@ export function useLive(): Map<string, Samples> {
     let open: AbortController | undefined;
     const start = async () => {
       const mine = (open = new AbortController());
-      while (!mine.signal.aborted) {
+      for (;;) {
         // No connection is no news: the values just stop moving, and it tries again.
         await readLive(take, mine.signal).catch(() => undefined);
-        if (!mine.signal.aborted) await new Promise((done) => setTimeout(done, RETRY_MILLIS));
+        if (mine.signal.aborted) return;
+        await new Promise<void>((done) => {
+          const timer = setTimeout(done, RETRY_MILLIS);
+          mine.signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            done();
+          });
+        });
       }
     };
     void start();
