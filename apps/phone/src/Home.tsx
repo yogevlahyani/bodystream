@@ -288,10 +288,16 @@ function DayCard({
       </Side>
       <Labels day={day.day} labels={labels} onChange={onChange} />
       <PhoneDay day={day.day} version={isRecent(day.day) ? version : 0} />
-      <Group>Recorded all day</Group>
-      {allDay.map(row)}
-      <Group>Only when you measure it on the watch</Group>
-      {measured.map(row)}
+      {Object.keys(day.streams).length === 0 ? (
+        <Quiet>Nothing from the watch yet.</Quiet>
+      ) : (
+        <>
+          <Group>Recorded all day</Group>
+          {allDay.map(row)}
+          <Group>Only when you measure it on the watch</Group>
+          {measured.map(row)}
+        </>
+      )}
       {also.length > 0 && <Quiet>Also stored: {also.join(', ')}.</Quiet>}
     </Card>
   );
