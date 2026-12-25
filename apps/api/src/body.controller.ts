@@ -83,6 +83,7 @@ const FILES: Record<string, [file: URL, type: string]> = {
     ]),
   ),
   'live.js': [theirs('@bodystream/live'), JS],
+  'breathing.js': [theirs('@bodystream/breathing'), JS],
   'three.module.js': [new URL('three.module.js', import.meta.resolve('three')), JS],
   'three.core.js': [new URL('three.core.js', import.meta.resolve('three')), JS],
   'OrbitControls.js': [theirs('three/addons/controls/OrbitControls.js'), JS],
@@ -106,6 +107,7 @@ const page = version.then(async (version) => {
       three: `${at}three.module.js`,
       'three/addons/controls/OrbitControls.js': `${at}OrbitControls.js`,
       '@bodystream/live': `${at}live.js`,
+      '@bodystream/breathing': `${at}breathing.js`,
     },
   });
   const html = (await readFile(FILES['index.html']![0], 'utf8'))

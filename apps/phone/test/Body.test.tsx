@@ -40,11 +40,13 @@ const subscribe = (take: (sent: typeof message) => void) => {
 };
 
 const onTouch = jest.fn();
+const breathing = new Map<string, { rate: number | null }>();
 const body = (live: api.Live[] = [], on = true) => (
   <Body
     owner="ann@example.com"
     live={live}
     subscribe={subscribe as never}
+    breathing={breathing as never}
     on={on}
     changes={0}
     onTouch={onTouch}
@@ -60,7 +62,11 @@ test('gives the page the shape and the live samples, and never the login', async
   await fromPage({ type: 'ready' });
   expect(said()).toEqual([{ type: 'shape', shape }]);
   await act(async () => send(message));
-  expect(said().at(-1)).toEqual({ type: 'live', message });
+  expect(said().at(-1)).toEqual({ type: 'live', message, breathing: null });
+  breathing.set('w', { rate: 13 });
+  await act(async () => send(message));
+  expect(said().at(-1)).toEqual({ type: 'live', message, breathing: 13 });
+  breathing.clear();
 });
 
 test('says when a finger is on the small one, until the last finger is gone', async () => {
@@ -153,7 +159,7 @@ test('rests while nobody sees it, and then takes what changed', async () => {
   await rerender(body([], false));
   expect(said().at(-1)).toEqual({ type: 'pause', paused: true });
   await act(async () => send(message));
-  expect(said()).not.toContainEqual({ type: 'live', message });
+  expect(said()).not.toContainEqual({ type: 'live', message, breathing: null });
   await rerender(body());
   expect(said().at(-1)).toEqual({ type: 'pause', paused: false });
   // Much later there may be a new weight.

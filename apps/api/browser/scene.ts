@@ -547,9 +547,11 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     at.clone().sub(shared.uElbow.value).applyQuaternion(turn).add(shared.uElbow.value);
 
   let covered = 0;
+  let breathed = 0;
   let inside = 1;
   let shown = 1;
-  function draw(time: number, seconds: number, signals: Signals) {
+  /** `rate` is in breaths a minute, or null where nobody knows. */
+  function draw(time: number, seconds: number, signals: Signals, rate: number | null) {
     const ease = (speed: number) => 1 - Math.exp(-seconds * speed);
     shown += (inside - shown) * (still ? 1 : ease(6));
     skinLook.uInside.value = shown;
@@ -561,7 +563,9 @@ export function makeScene(canvas: HTMLCanvasElement, organs: Organs, still: bool
     const fill = still ? 0 : squeeze(since, -0.02, 0.16);
     parts.get('ventricles')!.scale.setScalar(1 - 0.11 * pump);
     parts.get('atria')!.scale.setScalar(1 - 0.08 * fill + 0.03 * pump);
-    const breath = still ? 0 : Math.sin((time / 1_000) * (BREATHS_A_MINUTE / 60) * Math.PI * 2);
+    // Goes on from where it is when the rate changes.
+    breathed += (seconds * (rate ?? BREATHS_A_MINUTE)) / 60;
+    const breath = still ? 0 : Math.sin(breathed * Math.PI * 2);
     for (const name of ['lung-l', 'lung-r'])
       parts.get(name)!.scale.set(1 + 0.025 * breath, 1 + 0.02 * breath, 1 + 0.04 * breath);
 

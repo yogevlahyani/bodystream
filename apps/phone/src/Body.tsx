@@ -21,6 +21,7 @@ interface Props {
   owner: string;
   live: Live[];
   subscribe: LiveData['subscribe'];
+  breathing: LiveData['breathing'];
 }
 
 /** The body, and the whole screen for it when somebody wants to look closer or change the shape. */
@@ -89,6 +90,7 @@ function BodyPage({
   owner,
   live,
   subscribe,
+  breathing,
   query,
   on,
   changes = 0,
@@ -132,13 +134,13 @@ function BodyPage({
     say({ type: 'pause', paused: false });
     const stop = subscribe((message) => {
       heardAt.current = Date.now();
-      say({ type: 'live', message });
+      say({ type: 'live', message, breathing: breathing.get(message.watch)?.rate ?? null });
     });
     return () => {
       stop();
       say({ type: 'pause', paused: true });
     };
-  }, [on, say, subscribe]);
+  }, [breathing, on, say, subscribe]);
   useEffect(() => {
     if (!on || !ready.current) return;
     if (shaped.current.changes !== changes || Date.now() - shaped.current.at > OLD_MILLIS)
@@ -149,7 +151,7 @@ function BodyPage({
     if (!on || Date.now() - heardAt.current < QUIET_MILLIS) return;
     for (const watch of live)
       if (watch.recording && watch.ageSeconds < QUIET_MILLIS / 1_000)
-        say({ type: 'live', message: asMessage(watch) });
+        say({ type: 'live', message: asMessage(watch), breathing: null });
   }, [live, on, say]);
 
   const listen = async ({ nativeEvent }: WebViewMessageEvent) => {

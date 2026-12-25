@@ -23,7 +23,7 @@ export const DEMO_SETS: Sets = {
 };
 
 /** Made-up samples, in the same form as the watch's. */
-export function demo(take: (message: LiveMessage) => void) {
+export function demo(take: (message: LiveMessage, breathing: number) => void) {
   let from = Date.now() - 1_000;
   let nextBeat = from;
   const send = () => {
@@ -59,7 +59,7 @@ export function demo(take: (message: LiveMessage) => void) {
     streams['light'] = [[to, 320 + 40 * Math.sin(to / 4_000)]];
     streams['pressure'] = [[to, 1_011]];
     from = to;
-    take({ watch: 'demo', sentAt: to, clock: 0, streams });
+    take({ watch: 'demo', sentAt: to, clock: 0, streams }, 12);
   };
   send();
   setInterval(send, 200);

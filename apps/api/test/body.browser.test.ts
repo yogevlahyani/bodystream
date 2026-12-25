@@ -144,6 +144,14 @@ test.skipIf(!chrome)(
       expect(await browser.run(text('state'))).toMatch(/^Waiting/);
       await browser.run(`window.say({ type: 'pause', paused: false })`);
       await browser.until(`${text('bpm')} === '73'`);
+      // The breathing is only drawn, until the app knows its rate.
+      const drawn = `document.querySelector('#drawn .short').textContent`;
+      expect(await browser.run(drawn)).toContain('breathing are drawn');
+      const breathing = { type: 'live', breathing: 12.4 };
+      const samplesNow = { watch: 'w', ...samples(Date.now()) };
+      await browser.run(`window.say(${JSON.stringify({ ...breathing, message: samplesNow })})`);
+      await browser.until(`${drawn}.includes('Breathing is estimated')`);
+      expect(await browser.run(text('values'))).toContain('about 12');
       // A finger on the body tilts it. Beside it and between the buttons, the app scrolls.
       const free = `JSON.stringify(window.told.findLast(({ type }) => type === 'free').areas)`;
       const isFree = async (x: number, y: number) =>
