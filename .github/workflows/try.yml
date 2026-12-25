@@ -1,0 +1,29 @@
+name: try screens
+on: { push: { branches: [try-muscles] } }
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env: { SIGNUP_CODE: ci }
+    steps:
+      - uses: actions/checkout@v5
+      - run: .github/start-server.sh
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @bodystream/phone exec expo prebuild --platform android --no-install
+      - run: sed -i 's/<application /<application android:usesCleartextTraffic="true" /' apps/phone/android/app/src/main/AndroidManifest.xml && cd apps/phone/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64
+      - run: cp apps/phone/android/app/build/outputs/apk/release/app-release.apk /tmp/app.apk && rm -rf apps/phone/android node_modules && sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/android/sdk/ndk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: /tmp/app.apk, retention-days: 1 }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 35, target: google_apis, arch: x86_64, profile: pixel_7, disk-size: 3G, emulator-boot-timeout: 300, script: adb install /tmp/app.apk && python3 -u .github/try/sparky.py }
+      - if: always()
+        run: python3 .github/try/print.py
+
