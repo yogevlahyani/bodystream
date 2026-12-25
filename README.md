@@ -100,7 +100,7 @@ To update the watch app, `git pull` and do step 4 again.
 
 If a sensor gives nothing, the watch says why under **Recording**, and so does the phone.
 
-While the phone app is open, the watch sends its newest values every 3 seconds. Otherwise it asks once a minute whether anyone is looking, and sends the recordings every half hour.
+While the phone app is open, the watch sends every sample as it comes, which uses more battery. **Behind your watch** in the phone app shows how late they arrive; tap it to see how much of that is the watch and how much is the way. The recordings go every half hour, whether anyone is looking or not.
 
 Anyone can have an account, but each watch needs steps 1 to 4. The releases have no watch app, because Samsung has to approve and sign off an app with its SDK before anyone hands it out.
 
