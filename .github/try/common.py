@@ -17,6 +17,8 @@ def find(label,secs=40,swipe=None):
     while time.time()<end:
         at=look(label)
         if at: return at
+        wait=look("Wait")
+        if wait and label!="Wait": sh("input","tap",str(wait[0]),str(wait[1]))
         if swipe: sh("input","swipe",*swipe); 
         time.sleep(1)
     shot("missing"); raise SystemExit(f"no {label}: "+str([n['text'] or n['content-desc'] for n in nodes()]))

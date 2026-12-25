@@ -26,7 +26,10 @@ def send():
         b={"sentAt":now,"clock":0,"streams":{"ppg":[[t,beat(t),0] for t in ts],"accelerometer":[[t,*move(t)] for t in ts],"heart_rate":[[now,64,1]],"skin_temperature":[[now,33.4,28.1,0]],"gyroscope":[[t,.1,.2,.05] for t in ts]}}
         try: call(f"/v1/watch/{dev['id']}/samples",b,dev["token"])
         except Exception as e: print("send",e)
-threading.Thread(target=report,daemon=True).start(); threading.Thread(target=send,daemon=True).start()
+def live():
+    threading.Thread(target=report,daemon=True).start()
+    threading.Thread(target=send,daemon=True).start()
+def names(): return [(n["text"] or n["content-desc"]) for n in nodes() if n["text"] or n["content-desc"]]
 sh("am","start","-n",P+"/.MainActivity"); find("Sign in",120)
 typ("Server address","http://10.0.2.2:3000"); typ("Email","live@example.com"); hide(); typ("Password.*","correcthorsebattery"); hide(); shot("before"); tap("Sign in")
 time.sleep(6)
@@ -36,8 +39,8 @@ def there(label):
     for _ in range(6):
         for n in nodes() or []:
             if re.fullmatch(label,n["text"]) or re.fullmatch(label,n["content-desc"]): return True
-        sh("input","swipe","540","1700","540","1100"); time.sleep(1)
-there("Your body"); sh("input","swipe","540","1500","540","1200"); time.sleep(1); shot("card")
+        sh("input","swipe","540","1500","540","1100","600"); time.sleep(1)
+there("Open"); shot("card")
 print([(n["text"] or n["content-desc"]) for n in nodes()])
 tap("Open"); time.sleep(25); shot("body")
 print([(n["text"] or n["content-desc"]) for n in nodes()])
@@ -56,5 +59,6 @@ for l in ("Other","Left wrist","Save"):
 time.sleep(4); shot("saved")
 print([(n["text"] or n["content-desc"]) for n in nodes()])
 print(call("/v1/body",t=s)[0])
+live(); time.sleep(12); shot("live-skin"); sh("input","tap","415","385"); time.sleep(3); shot("live-inside"); time.sleep(1); shot("live-inside2")
 sh("dumpsys","gfxinfo",P,"reset"); time.sleep(10); print(sh("dumpsys","gfxinfo",P).stdout[:900])
 print(sh("logcat","-d").stdout.count("chromium"), [l for l in sh("logcat","-d").stdout.splitlines() if "CONSOLE" in l][-20:])
