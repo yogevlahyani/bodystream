@@ -98,7 +98,7 @@ All of this is off until you turn it on under **This phone** in the app (Android
 | Notes     | What you write, with the time                                                                             | None                                    |
 
 - **Restricted setting:** if Android won't let you turn on usage access, open the app's info, press the three dots and choose **Allow restricted settings**.
-- **Battery:** nothing runs all the time. Android itself keeps the record of phone use and watches the places. The app reads and sends it every few hours, and when you open it.
+- **Battery:** nothing runs all the time. Android itself keeps the record of phone use and watches the places. The app reads and sends it every few hours, and when you open it. It then also checks once where the phone is, because Android can miss that you left a place.
 - **Accuracy:** Android can notice a place some minutes late. A place is a circle of 120 m.
 - **Turning it off:** the switch stops it. **Delete phone use and places** removes what the server has. Signing out turns everything off and forgets the places on that phone.
 

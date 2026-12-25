@@ -35,6 +35,7 @@ const off: tracking.Tracking = {
   sentUntil: 0,
   places: [],
   here: null,
+  movedAt: 0,
   waiting: [],
 };
 const night = +new Date(2026, 11, 25, 0, 30);

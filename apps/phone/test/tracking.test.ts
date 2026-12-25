@@ -130,6 +130,24 @@ test('notices by itself when Android missed the leaving, but not at the edge', a
   seen(12.3457, 90_000);
   await sendTracking();
   expect(sent().at(-1)).toMatchObject({ name: 'Gym', endsAt: null });
+  // Nothing recent is known, so it asks for a new one. A rough one doesn't count.
+  location.getLastKnownPositionAsync.mockResolvedValue(null);
+  const now = (accuracy: number) =>
+    location.getCurrentPositionAsync.mockResolvedValue({
+      coords: { latitude: 12.36, longitude: 98.765432, accuracy },
+      timestamp: Date.now() + 120_000,
+    } as never);
+  now(900);
+  await sendTracking();
+  expect(sent().at(-1)).toMatchObject({ name: 'Gym', endsAt: null });
+  now(20);
+  await sendTracking();
+  expect(sent().at(-1)).toMatchObject({ name: 'Gym', endsAt: expect.any(String) });
+  // From before it left, so it doesn't bring it back.
+  seen(12.3457, 100_000);
+  const before = sent().length;
+  await sendTracking();
+  expect(sent()).toHaveLength(before);
 });
 
 test('refuses a place without the permission, and says what is missing', async () => {

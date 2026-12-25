@@ -12,7 +12,8 @@ const SEND_EVERY_MINUTES = 180;
 /** Metres. Android sees a smaller place too late or not at all. */
 const RADIUS = 120;
 /** Milliseconds. An older location says nothing about now. */
-const FRESH = 10 * 60_000;
+const FRESH = 2 * 60_000;
+const GIVE_UP_AFTER = 15_000;
 const MOST_AT_ONCE = 1_000;
 
 export interface Place {
@@ -32,6 +33,8 @@ export interface Tracking {
   places: Place[];
   /** The place this phone is at now. */
   here: { id: string; name: string; since: number } | null;
+  /** When this phone last arrived or left. */
+  movedAt: number;
   /** Visits that the server doesn't have yet. */
   waiting: Activity[];
 }
@@ -43,6 +46,7 @@ const nothing = (owner: string): Tracking => ({
   sentUntil: 0,
   places: [],
   here: null,
+  movedAt: 0,
   waiting: [],
 });
 
@@ -78,8 +82,8 @@ export async function forgetTracking() {
 
 /** Notes a visit: from entering a place until leaving it. */
 export function visit(place: Pick<Place, 'id' | 'name'> | null, now = Date.now()) {
-  const { here, waiting } = read() ?? nothing('');
-  if (here?.id === place?.id || (here && now <= here.since)) return;
+  const { here, movedAt, waiting } = read() ?? nothing('');
+  if (here?.id === place?.id || now < movedAt) return;
   const entry = (at: NonNullable<Tracking['here']>, end: number | null): Activity => ({
     kind: 'place',
     name: at.name,
@@ -89,6 +93,7 @@ export function visit(place: Pick<Place, 'id' | 'name'> | null, now = Date.now()
   const next = place && { id: place.id, name: place.name, since: now };
   change({
     here: next,
+    movedAt: now,
     waiting: [
       ...waiting,
       ...(here ? [entry(here, now)] : []),
@@ -105,15 +110,25 @@ function distance(a: Position, b: Position) {
 }
 type Position = Pick<Place, 'latitude' | 'longitude'>;
 
-/** Android can miss that someone left or arrived. This looks again, with a location it already has. */
+/** A location that Android already has costs nothing. Without a fresh one this asks for one. */
+async function whereNow() {
+  const known = await Location.getLastKnownPositionAsync({ maxAge: FRESH }).catch(() => null);
+  if (known) return known;
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), GIVE_UP_AFTER);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** Android can miss that someone left or arrived, so this looks again. */
 async function checkPlace() {
   const { places } = read() ?? nothing('');
   if (places.length === 0) return;
-  const found = await Location.getLastKnownPositionAsync({
-    maxAge: FRESH,
-    requiredAccuracy: RADIUS,
-  }).catch(() => null);
-  if (!found) return;
+  const found = await whereNow();
+  if (!found || (found.coords.accuracy ?? 0) > RADIUS) return;
   const { here } = read() ?? nothing('');
   const far = (place: Place) => distance(place, found.coords);
   const at = places.find(({ id }) => id === here?.id);
