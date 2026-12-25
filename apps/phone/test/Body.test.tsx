@@ -16,7 +16,7 @@ const mocked = jest.mocked(api);
 const shape = { gender: 'other', height: 171, weight: 68, bodyFat: null, age: 41, wrist: 'left' };
 const said = () => jest.mocked(posted).mock.calls.map(([text]: string[]) => JSON.parse(text!));
 const page = () => screen.getByTestId('page');
-const fromPage = (message: object, url = 'https://test/body/') =>
+const fromPage = (message: object, url = 'https://test') =>
   act(async () =>
     page().props['onMessage']({ nativeEvent: { url, data: JSON.stringify(message) } }),
   );
@@ -72,12 +72,19 @@ test('saves the shape for the page, and tells it what went wrong', async () => {
 test('listens to no other page, and opens links outside', async () => {
   const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue();
   await open();
-  await fromPage({ type: 'save', shape }, 'https://other/body/');
+  await fromPage({ type: 'save', shape }, 'https://other');
+  await fromPage({ type: 'save', shape }, 'https://test.other/body/');
   expect(mocked.saveShape).not.toHaveBeenCalled();
   const asks = page().props['onShouldStartLoadWithRequest'];
   expect(asks({ url: 'https://test/body/' })).toBe(true);
   expect(asks({ url: 'https://other/' })).toBe(false);
   expect(openURL).toHaveBeenCalledWith('https://other/');
+});
+
+test('listens to the whole address too, which old phones give', async () => {
+  await open();
+  await fromPage({ type: 'ready' }, 'https://test/body/');
+  expect(said()).toEqual([{ type: 'shape', shape }]);
 });
 
 test("shows an older watch app's newest values", async () => {

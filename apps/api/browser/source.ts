@@ -48,7 +48,9 @@ export function openSource(take: (message: LiveMessage) => void): Promise<Source
 }
 
 function fromApp(app: App, take: (message: LiveMessage) => void) {
-  return new Promise<Source>((resolve) => {
+  return new Promise<Source>((resolve, reject) => {
+    // Better than to load forever.
+    setTimeout(() => reject(new Error("The app doesn't answer.")), 20_000);
     let saved: ((problem: string | null) => void) | undefined;
     const listen = ({ data }: MessageEvent) => {
       const said = JSON.parse(String(data)) as FromApp;
