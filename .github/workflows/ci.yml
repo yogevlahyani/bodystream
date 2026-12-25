@@ -61,7 +61,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
       # Both flavours have to compile. The samsung one does so against stand-ins for Samsung's SDK.
-      - run: ./gradlew :core:test :app:assembleDemoDebug :app:assembleSamsungDebug :app:lintDemoDebug --continue
+      - run: ./gradlew :core:test :app:assembleDemoDebug :app:assembleSamsungDebug :app:lintDemoDebug -Pbodystream.standIns --continue
       - uses: actions/upload-artifact@v4
         with:
           name: watch-demo-apk

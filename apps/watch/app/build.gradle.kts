@@ -2,7 +2,8 @@ plugins {
     id("com.android.application")
 }
 
-val samsungSdk = file("libs/samsung-health-sensor-api.aar")
+// Whatever Samsung calls the file. The name in its download has a version in it.
+val samsungSdk = fileTree("libs") { include("*.aar") }.files
 
 fun setting(name: String, default: String): String =
     providers.gradleProperty(name).orElse(default).get()
@@ -33,13 +34,12 @@ android {
         // The real sensors, through Samsung's SDK. See apps/watch/README.md for the file it needs.
         create("samsung") {
             dimension = "sensors"
-            buildConfigField("boolean", "HAS_SAMSUNG_SDK", "${samsungSdk.exists()}")
+            buildConfigField("boolean", "HAS_SAMSUNG_SDK", "${samsungSdk.isNotEmpty()}")
         }
     }
 
-    // Without Samsung's file the samsung flavour still compiles, against empty stand-ins for its
-    // classes. That lets CI check the code. The app then says on screen that the SDK is missing.
-    if (!samsungSdk.exists()) sourceSets["samsung"].java.directories += "src/samsungStubs/java"
+    // CI has no copy of Samsung's file. It checks the code against empty stand-ins for its classes.
+    if (samsungSdk.isEmpty()) sourceSets["samsung"].java.directories += "src/samsungStubs/java"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -57,5 +57,18 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.7.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    if (samsungSdk.exists()) "samsungImplementation"(files(samsungSdk))
+    "samsungImplementation"(files(samsungSdk))
+}
+
+// Such a build runs, but gets nothing from the heart, light, ECG and oxygen sensors. So nobody
+// should make one by accident.
+if (samsungSdk.isEmpty() && !providers.gradleProperty("bodystream.standIns").isPresent) {
+    val libs = file("libs")
+    tasks.matching { it.name.startsWith("preSamsung") }.configureEach {
+        doFirst {
+            throw GradleException(
+                "Samsung's SDK is missing. Copy the .aar file from its download to $libs",
+            )
+        }
+    }
 }

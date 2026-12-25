@@ -3,7 +3,6 @@ package bodystream.app
 import android.app.Activity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,7 +13,6 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,7 +62,9 @@ class EmulatorTest {
         }
     }
 
+    /** All but the hidden ones. Not `isShown`, which is false for everything while a system window covers the app. */
     private fun views(view: View): Sequence<View> = sequence {
+        if (view.visibility == View.GONE) return@sequence
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(views(view.getChildAt(i)))
     }
@@ -72,9 +72,9 @@ class EmulatorTest {
     private fun Activity.all() = views(window.decorView)
 
     private fun ActivityScenario<MainActivity>.press(label: String) = onActivity { activity ->
-        val button = activity.all().filterIsInstance<Button>().first { it.text == label }
-        assertEquals("$label is hidden", View.VISIBLE, button.visibility)
-        button.performClick()
+        val words = activity.all().filterIsInstance<TextView>().first { it.text.toString() == label }
+        val button = generateSequence<View>(words) { it.parent as? View }.first { it.isClickable }
+        assertTrue("$label can't be pressed", button.performClick())
     }
 
     private fun ActivityScenario<MainActivity>.waitForText(pattern: Regex, seconds: Int = 30): MatchResult {
@@ -103,15 +103,15 @@ class EmulatorTest {
             val code = app.waitForText(Regex("[A-Z2-9]{4}-[A-Z2-9]{4}")).value
             call("GET", "/api/auth/device?user_code=$code")
             call("POST", "/api/auth/device/approve", JSONObject().put("userCode", code))
-            app.waitForText(Regex("Paired"))
+            app.waitForText(Regex("Send now"))
 
             app.press("Record")
-            app.waitForText(Regex("Recording"))
+            app.waitForText(Regex("60 bpm"))
             app.press("ECG")
-            app.waitForText(Regex("ECG saved"), seconds = 45)
+            app.waitForText(Regex("ECG: saved"), seconds = 45)
             app.press("Stop")
             app.waitForText(Regex("Not recording"))
-            app.waitForText(Regex("^0 blocks waiting", RegexOption.MULTILINE), seconds = 60)
+            app.waitForText(Regex("Sent "), seconds = 60)
         }
 
         val blocks = JSONObject(call("GET", "/v1/blocks").first).getJSONArray("blocks")

@@ -25,14 +25,14 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         try {
             if (uploadAll(spool(applicationContext), Server(BuildConfig.SERVER_URL), registration)) {
                 settings.lastUpload = System.currentTimeMillis()
-                settings.problem = null
+                settings.uploadProblem = null
             } else {
                 settings.registration = null
-                settings.problem = "This watch was removed from the account. Pair it again."
+                settings.uploadProblem = "This watch was removed from the account. Pair it again."
             }
             Result.success()
         } catch (e: IOException) {
-            settings.problem = "Upload: ${e.message}"
+            settings.uploadProblem = "Can't send now: ${e.message}. Trying again later."
             Result.retry()
         }
     }

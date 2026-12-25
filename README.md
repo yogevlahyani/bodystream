@@ -70,13 +70,17 @@ Obtainium runs on the phone and can't install or update the watch app. The next 
 
 ## Put it on your watch
 
-1. Download the Samsung Health Sensor SDK (1.4.1) from [Samsung](https://developer.samsung.com/health/sensor/overview.html) and copy `samsung-health-sensor-api.aar` to `apps/watch/app/libs/`. Git ignores it, because Samsung's licence covers it.
+1. Download the Samsung Health Sensor SDK (1.4.1) from [Samsung](https://developer.samsung.com/health/sensor/overview.html) and copy its `.aar` file to `apps/watch/app/libs/`, under any name. Without it the build stops. Git ignores it, because Samsung's licence covers it.
 2. On the watch, open Settings, Apps, Health Sensor Service, tap its title about ten times and turn on **Developer mode**. Without a Samsung partnership the SDK works only that way.
 3. Turn on developer options and wireless debugging on the watch, and connect with `adb pair` and `adb connect`.
 4. Install: `cd apps/watch && ./gradlew :app:installSamsungDebug -Pbodystream.server=https://YOUR-SERVER`
 5. On the watch, open **Bodystream**, press **Pair with phone** and type the code into the phone app. Then press **Record** and allow the sensors, choosing "all the time" when it asks.
 
 To update the watch app, `git pull` and do step 4 again.
+
+![The watch app: pairing code, recording, an ECG and the settings](docs/watch.png)
+
+If a sensor gives nothing, the watch says why under **Recording**.
 
 Anyone can have an account, but each watch needs steps 1 to 4. The releases have no watch app, because Samsung has to approve and sign off an app with its SDK before anyone hands it out.
 

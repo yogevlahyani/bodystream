@@ -49,6 +49,40 @@ export const Title = ({ children }: PropsWithChildren) => (
   </Text>
 );
 
+/** The title of a screen, with a round button at its end if there is something to add. */
+export const TitleBar = ({
+  children,
+  action,
+}: PropsWithChildren<{ action?: { label: string; sign: string; onPress: () => void } }>) => (
+  <View style={styles.titleBar}>
+    <Title>{children}</Title>
+    {action && (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={action.label}
+        onPress={action.onPress}
+        hitSlop={6}
+        style={({ pressed }) => [styles.round, pressed && styles.faded]}
+      >
+        <Text style={styles.roundText}>{action.sign}</Text>
+      </Pressable>
+    )}
+  </View>
+);
+
+export const Notice = ({ children }: PropsWithChildren) => (
+  <View style={styles.notice}>
+    <Text style={styles.noticeText}>{children}</Text>
+  </View>
+);
+
+/** Names a group of rows. */
+export const Group = ({ children }: PropsWithChildren) => (
+  <Text style={styles.group} accessibilityRole="header">
+    {children}
+  </Text>
+);
+
 export const Heading = ({ children }: PropsWithChildren) => (
   <Text style={styles.heading} accessibilityRole="header">
     {children}
@@ -66,14 +100,27 @@ export const Problem = ({ children }: PropsWithChildren) =>
     </Text>
   ) : null;
 
-export const Row = ({ label, value }: { label: string; value: string }) => (
-  <View style={styles.row}>
-    <Text style={styles.body}>{label}</Text>
-    <Text style={styles.value}>{value}</Text>
+/** Without a value the row stays, so that a missing sensor doesn't go unnoticed. */
+export const Row = ({ label, value }: { label: string; value: string | null }) => (
+  <View style={styles.row} accessible accessibilityLabel={`${label}: ${value ?? 'nothing'}`}>
+    <Text style={[styles.body, value === null && styles.missing]}>{label}</Text>
+    <Text style={[styles.value, value === null && styles.missing]}>{value ?? 'Nothing'}</Text>
   </View>
 );
 
-export function Field({ label, ...props }: { label: string } & ComponentProps<typeof TextInput>) {
+/** Two things on one line, the first one as wide as it can be. */
+export const Side = ({ children, end }: PropsWithChildren<{ end: ReactElement | null }>) => (
+  <View style={styles.side}>
+    <View style={styles.sideStart}>{children}</View>
+    {end}
+  </View>
+);
+
+export function Field({
+  label,
+  big = false,
+  ...props
+}: { label: string; big?: boolean } & ComponentProps<typeof TextInput>) {
   return (
     <View style={styles.field}>
       <Text style={styles.quiet}>{label}</Text>
@@ -81,7 +128,7 @@ export function Field({ label, ...props }: { label: string } & ComponentProps<ty
         accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}
-        style={styles.input}
+        style={[styles.input, big && styles.inputBig]}
         {...props}
       />
     </View>
@@ -135,6 +182,22 @@ const styles = StyleSheet.create({
     boxShadow: '0 2px 10px rgba(18, 41, 46, 0.08)',
   },
   title: { fontSize: 28, fontWeight: '700', color: color.text },
+  titleBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  round: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: color.accent,
+  },
+  roundText: { fontSize: 26, lineHeight: 30, color: '#FFFFFF' },
+  notice: { backgroundColor: '#FFF1DC', borderRadius: 18, padding: 16 },
+  noticeText: { fontSize: 15, lineHeight: 21, color: '#5C3A07' },
+  group: { fontSize: 13, fontWeight: '600', color: color.quiet, marginTop: 8 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sideStart: { flex: 1, gap: 2 },
+  missing: { color: '#7A898C', fontWeight: '400' },
   heading: { fontSize: 18, fontWeight: '600', color: color.text },
   body: { fontSize: 16, color: color.text, flexShrink: 1 },
   value: { fontSize: 16, fontWeight: '600', color: color.text, fontVariant: ['tabular-nums'] },
@@ -151,6 +214,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: color.text,
   },
+  inputBig: { fontSize: 28, fontWeight: '600', letterSpacing: 4, textAlign: 'center' },
   button: { minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   buttonMain: { backgroundColor: color.accent },
   buttonText: { fontSize: 16, fontWeight: '600', color: color.accent },

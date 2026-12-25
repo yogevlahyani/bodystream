@@ -35,10 +35,10 @@ object Streams {
     val oxygen = Stream("oxygen", "spo2" to INT, "bpm" to INT, "status" to INT)
 }
 
-enum class Measurement(val label: String, val hint: String) {
-    ECG("ECG", "Rest a finger lightly on the upper button"),
-    PPG("Light signal, 100 Hz", "Keep your arm still"),
-    OXYGEN("Blood oxygen", "Keep your arm still, at heart height"),
+enum class Measurement(val label: String, val hint: String, val stream: Stream) {
+    ECG("ECG", "Rest a finger lightly on the upper button", Streams.ecg),
+    OXYGEN("Blood oxygen", "Keep your arm still, at heart height", Streams.oxygen),
+    PPG("Fast light", "Keep your arm still", Streams.ppgFast),
 }
 
 const val MEASUREMENT_MILLIS = 30_000L
@@ -47,7 +47,9 @@ const val MEASUREMENT_MILLIS = 30_000L
 interface Sink {
     fun add(stream: Stream, time: Long, vararg values: Number)
     fun delivered()
-    fun problem(message: String)
+
+    /** Something the person should know. Null when it is over. */
+    fun problem(message: String?)
 }
 
 /** The body sensors. The demo and samsung flavours each have their own `bodySensors()`. */

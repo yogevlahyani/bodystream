@@ -2,14 +2,30 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, RefreshControl } from 'react-native';
 import { type Day, type Device, getDays, getDevices, pairWatch, removeDevice } from './api';
 import { auth, getServer } from './auth';
-import { ago, dayLines, dayName, megabytes } from './format';
-import { Button, Card, Field, Heading, Problem, Quiet, Row, Screen, Title } from './ui';
+import { ago, dayLines, dayName, lacksBodySensors, megabytes } from './format';
+import {
+  Button,
+  Card,
+  Field,
+  Group,
+  Heading,
+  Notice,
+  Problem,
+  Quiet,
+  Row,
+  Screen,
+  Side,
+  TitleBar,
+} from './ui';
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const active = (devices: Device[]) => devices.filter((device) => !device.revokedAt);
+
 export function Home({ email }: { email: string }) {
   const [days, setDays] = useState<Day[]>();
-  const [devices, setDevices] = useState<Device[]>([]);
+  const [devices, setDevices] = useState<Device[]>();
+  const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -17,7 +33,7 @@ export function Home({ email }: { email: string }) {
     try {
       const [newDays, newDevices] = await Promise.all([getDays(), getDevices()]);
       setDays(newDays);
-      setDevices(newDevices.filter((d) => !d.revokedAt));
+      setDevices(active(newDevices));
       setProblem('');
     } catch (error) {
       setProblem(messageOf(error));
@@ -48,29 +64,57 @@ export function Home({ email }: { email: string }) {
       },
     ]);
 
+  const paired = devices !== undefined && devices.length > 0;
+  const latest = days?.[0];
+  // The watch asks every few seconds whether it was let in, and only then is it in the list.
+  const waitForWatch = async () => {
+    const known = devices?.map((device) => device.id) ?? [];
+    for (let tries = 0; tries < 10; tries++) {
+      if (active(await getDevices()).some((device) => !known.includes(device.id))) {
+        await load();
+        setAdding(false);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    throw new Error("The watch hasn't answered. Is Bodystream still open on it?");
+  };
+
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
-      <Title>Bodystream</Title>
+      <TitleBar
+        {...(paired &&
+          !adding && {
+            action: { label: 'Pair another watch', sign: '+', onPress: () => setAdding(true) },
+          })}
+      >
+        Bodystream
+      </TitleBar>
       <Problem>{problem}</Problem>
 
-      {devices.map((device) => (
+      {(adding || devices?.length === 0) && (
+        <Pair onPaired={waitForWatch} {...(adding && { onCancel: () => setAdding(false) })} />
+      )}
+      {devices?.map((device) => (
         <Card key={device.id}>
-          <Heading>{device.name}</Heading>
-          <Quiet>{ago(device.lastSeenAt)}</Quiet>
-          <Button kind="danger" label="Remove" onPress={() => confirmRemove(device)} />
+          <Side end={<Button kind="danger" label="Remove" onPress={() => confirmRemove(device)} />}>
+            <Heading>{device.name}</Heading>
+            <Quiet>{ago(device.lastSeenAt)}</Quiet>
+          </Side>
         </Card>
       ))}
-      <Pair onPaired={load} />
 
-      {days?.length === 0 && <Quiet>No data yet. Pair the watch, then press Record on it.</Quiet>}
+      {paired && days?.length === 0 && (
+        <Quiet>No data yet. Press Record on the watch. It sends every half hour.</Quiet>
+      )}
+      {latest && lacksBodySensors(latest) && (
+        <Notice>
+          Only movement sensors came through. Heart, light, skin temperature, ECG and oxygen need
+          Samsung's developer mode on the watch. Press Record there and see what it says.
+        </Notice>
+      )}
       {days?.map((day) => (
-        <Card key={day.day}>
-          <Heading>{dayName(day.day)}</Heading>
-          {dayLines(day).map(({ label, value }) => (
-            <Row key={label} label={label} value={value} />
-          ))}
-          <Quiet>{megabytes(day.bytes)} stored</Quiet>
-        </Card>
+        <DayCard key={day.day} day={day} />
       ))}
 
       <Account email={email} />
@@ -78,38 +122,70 @@ export function Home({ email }: { email: string }) {
   );
 }
 
-function Pair({ onPaired }: { onPaired: () => Promise<void> }) {
+function DayCard({ day }: { day: Day }) {
+  const { allDay, measured, also } = dayLines(day);
+  return (
+    <Card>
+      <Side end={<Quiet>{megabytes(day.bytes)}</Quiet>}>
+        <Heading>{dayName(day.day)}</Heading>
+      </Side>
+      <Group>All day, how much was recorded</Group>
+      {allDay.map((line) => (
+        <Row key={line.label} {...line} />
+      ))}
+      <Group>Only when you measure it on the watch</Group>
+      {measured.map((line) => (
+        <Row key={line.label} {...line} />
+      ))}
+      {also.length > 0 && <Quiet>Also stored: {also.join(', ')}.</Quiet>}
+    </Card>
+  );
+}
+
+/** Shows a code the way the watch does, with a dash in the middle. */
+function asCode(typed: string) {
+  const plain = typed
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 8);
+  return plain.length > 4 ? `${plain.slice(0, 4)}-${plain.slice(4)}` : plain;
+}
+
+function Pair({ onPaired, onCancel }: { onPaired: () => Promise<void>; onCancel?: () => void }) {
   const [code, setCode] = useState('');
-  const [message, setMessage] = useState('');
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function pair() {
     setBusy(true);
     setProblem('');
-    setMessage('');
     try {
-      await pairWatch(code.trim());
-      setCode('');
-      setMessage('Done. The watch shows Paired in a few seconds.');
+      await pairWatch(code);
       await onPaired();
     } catch (error) {
       setProblem(messageOf(error));
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (
     <Card>
       <Heading>Pair a watch</Heading>
+      <Quiet>Open Bodystream on the watch and press Pair with phone. Type the code it shows.</Quiet>
+      <Field
+        label="Code"
+        big
+        value={code}
+        onChangeText={(typed) => setCode(asCode(typed))}
+        autoCapitalize="characters"
+        placeholder="ABCD-EFGH"
+      />
       <Quiet>
-        Open Bodystream on the watch, press Pair with phone, and type the code it shows. Only type a
-        code from a watch that you are holding: whoever has that watch can add data to your account.
+        Only use a code from a watch in your hand. That watch can then add data to your account.
       </Quiet>
-      <Field label="Code" value={code} onChangeText={setCode} autoCapitalize="characters" />
       <Problem>{problem}</Problem>
-      {message !== '' && <Quiet>{message}</Quiet>}
-      <Button label="Pair" onPress={pair} disabled={busy || code.trim().length < 8} />
+      <Button label={busy ? 'Pairing' : 'Pair'} onPress={pair} disabled={busy || code.length < 9} />
+      {onCancel && <Button kind="plain" label="Cancel" onPress={onCancel} />}
     </Card>
   );
 }
