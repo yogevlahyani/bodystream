@@ -84,7 +84,9 @@ class Server(private val baseUrl: String) {
 
     /**
      * How the watch is doing, the newest sample of each stream, and the labels. Null means that the
-     * watch was removed from the account. Throws an IOException when it's worth trying again later.
+     * watch was removed from the account. While nobody looks, the server holds its answer back for up
+     * to [waitSeconds], so that the watch hears at once when somebody does. Throws an IOException when
+     * it's worth trying again later.
      */
     fun report(
         registration: Registration,
@@ -92,18 +94,41 @@ class Server(private val baseUrl: String) {
         problem: String?,
         values: Map<String, List<Number>>,
         labels: List<Label>,
+        waitSeconds: Int = 0,
     ): ReportAnswer? {
         val json = JSONObject()
             .put("recording", recording)
             .put("problem", problem?.take(300) ?: JSONObject.NULL)
             .put("values", JSONObject(values.mapValues { (_, sample) -> JSONArray(sample.map(::plain)) }))
             .put("labels", JSONArray(labels.map(::json)))
-        val answer = post("/v1/watch/${encode(registration.deviceId)}", json, registration.token)
+        val path = "/v1/watch/${encode(registration.deviceId)}?wait=$waitSeconds"
+        val answer = request(path, "application/json", registration.token, waitMillis = waitSeconds * 1_000) {
+            it.write(json.toString().toByteArray())
+        }
         if (answer.status == 401) return null
         if (!answer.ok) throw IOException("The server answered ${answer.status}")
         val names = answer.json().getJSONArray("names")
         return ReportAnswer(answer.json().getBoolean("watched"), List(names.length(), names::getString))
     }
+
+    /** The samples of the last moment, from [LiveSamples.take]. Losing some only costs the live view. */
+    fun live(registration: Registration, streams: Map<String, List<List<Number>>>, clock: ServerClock) {
+        val json = JSONObject()
+            .put("sentAt", System.currentTimeMillis())
+            .put("clock", clock.ahead ?: JSONObject.NULL)
+            .put("streams", JSONObject(streams.mapValues { (_, samples) -> JSONArray(samples.map(::sample)) }))
+        val started = System.nanoTime()
+        val path = "/v1/watch/${encode(registration.deviceId)}/samples"
+        val answer = request(path, "application/json", registration.token, keepOpen = true) {
+            it.write(json.toString().toByteArray())
+        }
+        if (!answer.ok) throw IOException("The server answered ${answer.status}")
+        val took = (System.nanoTime() - started) / 1_000_000
+        clock.answered(answer.json().getLong("now"), took, System.currentTimeMillis())
+    }
+
+    private fun sample(values: List<Number>) =
+        JSONArray(values.map { if (it == NO_INT || !it.toDouble().isFinite()) JSONObject.NULL else it })
 
     /** JSON has no "nothing" for a number. */
     private fun plain(value: Number): Number =
@@ -126,13 +151,16 @@ class Server(private val baseUrl: String) {
         type: String,
         token: String?,
         length: Long? = null,
+        waitMillis: Int = 0,
+        keepOpen: Boolean = false,
         write: (java.io.OutputStream) -> Unit,
     ): Answer {
         val connection = URI(baseUrl.trimEnd('/') + path).toURL().openConnection() as HttpURLConnection
+        var done = false
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 20_000
-            connection.readTimeout = 60_000
+            connection.readTimeout = 60_000 + waitMillis
             connection.instanceFollowRedirects = false
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", type)
@@ -141,9 +169,12 @@ class Server(private val baseUrl: String) {
             connection.outputStream.use(write)
             val status = connection.responseCode
             val stream = if (status < 400) connection.inputStream else connection.errorStream
-            return Answer(status, stream?.use { it.readBytes().decodeToString() }.orEmpty())
+            val body = stream?.use { it.readBytes().decodeToString() }.orEmpty()
+            done = true
+            return Answer(status, body)
         } finally {
-            connection.disconnect()
+            // Without this, the next request goes through the same connection and saves its setup.
+            if (!keepOpen || !done) connection.disconnect()
         }
     }
 

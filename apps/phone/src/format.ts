@@ -87,6 +87,9 @@ export function liveLines(values: Record<string, number[]>): { label: string; va
   ];
 }
 
+/** 0.8 s */
+export const seconds = (millis: number) => `${(millis / 1_000).toFixed(1)} s`;
+
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** 07:05, or 07:05:09. */

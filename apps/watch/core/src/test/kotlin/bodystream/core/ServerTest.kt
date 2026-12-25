@@ -76,6 +76,17 @@ class ServerTest {
         val later = assertNotNull(server.report(registration, true, null, values, labels.waiting()))
         assertTrue(later.watched)
         assertEquals(listOf("Walk"), later.labelNames)
+
+        val stream = http.send(
+            HttpRequest.newBuilder(URI("$url/v1/live/stream")).header("Authorization", "Bearer $session").build(),
+            BodyHandlers.ofLines(),
+        )
+        val clock = ServerClock()
+        server.live(registration, mapOf("ppg" to listOf(listOf<Number>(now, 7, NO_INT))), clock)
+        assertTrue(assertNotNull(clock.ahead) in -60_000.0..60_000.0)
+        val message = JSONObject(stream.body().filter { it.startsWith("data: ") }.findFirst().get().removePrefix("data: "))
+        assertEquals("[[$now,7,null]]", message.getJSONObject("streams").getJSONArray("ppg").toString())
+
         val label = JSONObject(call("GET", "/v1/labels").body()).getJSONArray("labels").getJSONObject(0)
         assertEquals("Walk", label.getString("name"))
         assertFalse(label.isNull("endsAt"))
@@ -83,8 +94,8 @@ class ServerTest {
 
         val blocks = JSONObject(call("GET", "/v1/blocks").body()).getJSONArray("blocks")
         assertEquals(2, blocks.length())
-        val stream = blocks.getJSONObject(0).getJSONArray("streams").getJSONObject(0)
-        assertEquals("ppg" to 7_500, stream.getString("name") to stream.getInt("count"))
+        val first = blocks.getJSONObject(0).getJSONArray("streams").getJSONObject(0)
+        assertEquals("ppg" to 7_500, first.getString("name") to first.getInt("count"))
         val device = JSONArray(call("GET", "/v1/devices").body()).getJSONObject(0)
         assertEquals("Test watch", device.getString("name"))
     }

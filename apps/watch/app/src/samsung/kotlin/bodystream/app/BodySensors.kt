@@ -3,6 +3,7 @@ package bodystream.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.samsung.android.service.health.tracking.ConnectionListener
 import com.samsung.android.service.health.tracking.HealthTracker
 import com.samsung.android.service.health.tracking.HealthTrackerException
@@ -11,6 +12,7 @@ import com.samsung.android.service.health.tracking.data.DataPoint
 import com.samsung.android.service.health.tracking.data.HealthTrackerType
 import com.samsung.android.service.health.tracking.data.PpgType
 import com.samsung.android.service.health.tracking.data.ValueKey
+import java.util.concurrent.ConcurrentHashMap
 import bodystream.core.NO_FLOAT
 import bodystream.core.NO_INT
 
@@ -22,6 +24,9 @@ fun bodySensors(context: Context): BodySensors = SamsungSensors(context.applicat
 private class SamsungSensors(private val context: Context) : BodySensors, ConnectionListener {
     private val handler = Handler(Looper.getMainLooper())
     private val trackers = mutableMapOf<HealthTrackerType, HealthTracker>()
+
+    /** The flushes that Samsung hasn't finished yet, and when they were asked for. */
+    private val flushing = ConcurrentHashMap<HealthTrackerType, Long>()
     private var service: HealthTrackingService? = null
     private var sink: Sink? = null
     private var measuring: HealthTracker? = null
@@ -88,7 +93,9 @@ private class SamsungSensors(private val context: Context) : BodySensors, Connec
             sink.delivered()
         }
 
-        override fun onFlushCompleted() = Unit
+        override fun onFlushCompleted() {
+            flushing.remove(type)
+        }
 
         override fun onError(error: HealthTracker.TrackerError) {
             sink?.problem(
@@ -102,7 +109,15 @@ private class SamsungSensors(private val context: Context) : BodySensors, Connec
         }
     }
 
-    override fun flush() = trackers.values.forEach { it.flush() }
+    override fun flush() {
+        val now = SystemClock.elapsedRealtime()
+        for ((type, tracker) in trackers) {
+            // Several times a second in the live view, so don't pile them up.
+            if (now - (flushing[type] ?: -FLUSH_MILLIS) < FLUSH_MILLIS) continue
+            flushing[type] = now
+            tracker.flush()
+        }
+    }
 
     override fun stop() {
         sink = null
@@ -132,6 +147,7 @@ private class SamsungSensors(private val context: Context) : BodySensors, Connec
 
     private companion object {
         const val RETRY_MILLIS = 60_000L
+        const val FLUSH_MILLIS = 1_000L
         val CONTINUOUS = listOf(
             HealthTrackerType.PPG_CONTINUOUS,
             HealthTrackerType.ACCELEROMETER_CONTINUOUS,

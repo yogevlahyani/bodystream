@@ -18,7 +18,10 @@ import android.util.Log
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import bodystream.core.LiveSamples
 import bodystream.core.Recorder
+import bodystream.core.Server
+import bodystream.core.ServerClock
 import bodystream.core.Stream
 
 /** Records all day. A foreground service, so that Android keeps it alive with the screen off. */
@@ -33,12 +36,18 @@ class CaptureService : Service(), Sink {
     private var started = false
 
     private var liveLock: PowerManager.WakeLock? = null
-    private val network = Executors.newSingleThreadExecutor()
+    private val network = Executors.newCachedThreadPool()
     private var reporting = false
+    private var waiting = false
     private var reportedAt = 0L
 
-    /** True while somebody has the phone app open. */
+    /** True while somebody has the phone app open, as of [seenAt]. */
     private var watched = false
+    private var seenAt = 0L
+
+    private val live = LiveSamples()
+    private val clock = ServerClock()
+    private var sending = false
 
     /** Samples since the start, and the newest one, per stream. */
     val counts = ConcurrentHashMap<String, Int>()
@@ -107,6 +116,7 @@ class CaptureService : Service(), Sink {
         // Samsung gives 0 while it has no reading.
         if (stream === Streams.heartRate) bpm = values[0].toInt().takeIf { it > 0 }
         recorder.add(stream, time, *values)
+        live.add(stream, time, values)
     }
 
     override fun delivered() {
@@ -124,39 +134,101 @@ class CaptureService : Service(), Sink {
 
     private fun reportIfDue() {
         val wait = if (watched) WATCHED_MILLIS else UNWATCHED_MILLIS
-        if (SystemClock.elapsedRealtime() - reportedAt >= wait - 100) reportNow()
+        if (SystemClock.elapsedRealtime() - reportedAt < wait - 100) return
+        if (watched) reportNow() else waitForLook()
     }
 
-    /** Every 3 seconds while somebody looks at the phone app, otherwise once a minute to ask. */
+    /** Every 3 seconds while somebody looks at the phone app, and for every label. */
     fun reportNow() {
-        if (reporting || settings.registration == null) return
+        if (reporting || running !== this || settings.registration == null) return
         reporting = true
         reportedAt = SystemClock.elapsedRealtime()
-        if (watched) {
-            // Otherwise the sensors hold their samples back to save battery.
-            body.flush()
-            motion.flush()
-        }
         network.execute {
-            val seen = try {
-                report(this)
-            } catch (e: IOException) {
-                Log.w(TAG, "Can't report", e)
-                false
+            val seen = tryReport(0)
+            handler.post {
+                reporting = false
+                setWatched(seen)
             }
-            handler.post { reported(seen) }
         }
     }
 
-    private fun reported(seen: Boolean) {
-        reporting = false
-        if (seen) liveLock?.acquire(3 * WATCHED_MILLIS)
-        if (seen == watched) return
-        watched = seen
+    /** One question that the server answers when somebody opens the phone app, or after minutes. */
+    private fun waitForLook() {
+        if (waiting || running !== this || settings.registration == null) return
+        waiting = true
+        val askedAt = SystemClock.elapsedRealtime()
+        reportedAt = askedAt
+        network.execute {
+            val seen = tryReport(WAIT_SECONDS)
+            handler.post {
+                waiting = false
+                when {
+                    seen == true -> setWatched(seen)
+                    // It did wait, so ask again. Without a network, or with an older server, once a minute.
+                    seen == false && !watched && SystemClock.elapsedRealtime() - askedAt > UNWATCHED_MILLIS -> waitForLook()
+                }
+            }
+        }
+    }
+
+    /** Null means that the server couldn't be reached. */
+    private fun tryReport(waitSeconds: Int): Boolean? = try {
+        val seen = report(this, waitSeconds)
+        // Here already, before the processor can go back to sleep.
+        if (seen) liveLock?.acquire(LOST_MILLIS)
+        seen
+    } catch (e: IOException) {
+        Log.w(TAG, "Can't report", e)
+        null
+    }
+
+    private fun setWatched(seen: Boolean?) {
+        if (running !== this) return
+        val time = SystemClock.elapsedRealtime()
+        if (seen == true) seenAt = time
+        // One lost question doesn't end the live view.
+        val now = seen ?: (watched && time - seenAt < LOST_MILLIS)
+        if (now == watched) return
+        watched = now
         handler.removeCallbacks(reports)
-        reports.run()
-        // So that the totals on the phone are up to date as well.
-        if (seen) cut { UploadWorker.runNow(this) }
+        handler.removeCallbacks(liveTick)
+        if (now) {
+            live.start()
+            liveTick.run()
+            // So that the totals on the phone are up to date as well.
+            cut { UploadWorker.runNow(this) }
+        } else {
+            live.stop()
+            if (seen == false) waitForLook()
+        }
+        handler.post(reports)
+    }
+
+    /** Several times a second while somebody looks. Otherwise the sensors hold samples back to save battery. */
+    private val liveTick = object : Runnable {
+        override fun run() {
+            body.flush()
+            motion.flush()
+            sendLive()
+            handler.postDelayed(this, LIVE_MILLIS)
+        }
+    }
+
+    /** One piece at a time. What comes in meanwhile goes with the next one. */
+    private fun sendLive() {
+        val registration = settings.registration ?: return
+        if (sending) return
+        val samples = live.take()
+        if (samples.isEmpty()) return
+        sending = true
+        network.execute {
+            try {
+                Server(BuildConfig.SERVER_URL).live(registration, samples, clock)
+            } catch (e: IOException) {
+                Log.w(TAG, "Can't send live samples", e)
+            }
+            handler.post { sending = false }
+        }
     }
 
     override fun problem(message: String?) {
@@ -215,6 +287,7 @@ class CaptureService : Service(), Sink {
         wakeLock?.release()
         wakeLock = null
         liveLock?.release()
+        live.stop()
         network.shutdown()
         running = null
         UploadWorker.runNow(this)
@@ -243,6 +316,9 @@ class CaptureService : Service(), Sink {
 
         private const val WATCHED_MILLIS = 3_000L
         private const val UNWATCHED_MILLIS = 60_000L
+        private const val WAIT_SECONDS = 240
+        private const val LIVE_MILLIS = 250L
+        private const val LOST_MILLIS = 15_000L
 
         /** The service while it records. */
         @Volatile
