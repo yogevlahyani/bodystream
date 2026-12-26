@@ -69,6 +69,12 @@ export async function openBrowser(command: string) {
       await send('Page.addScriptToEvaluateOnNewDocument', { source });
     },
     run,
+    /** As a person does it, which a page needs before it may play sound. */
+    press: (id: string) =>
+      send('Runtime.evaluate', {
+        expression: `document.getElementById('${id}').click()`,
+        userGesture: true,
+      }),
     /** One finger, from one place on the page to another. */
     drag: async (from: [number, number], to: [number, number]) => {
       const touch = (type: string, touchPoints: object[]) =>

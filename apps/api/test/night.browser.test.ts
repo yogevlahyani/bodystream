@@ -46,7 +46,7 @@ test.skipIf(!chrome)(
       // A 500 Hz tone that swells 40 times a second has 460 and 540 in it, but nothing at 40.
       [0, 0.25, 0.5, 0.25].forEach((expected, i) => expect(at[i]).toBeCloseTo(expected, 2));
       expect(loudest).toBeLessThanOrEqual(1);
-      await browser.run(click('start'));
+      await browser.press('start');
       await browser.until(`!${hidden('dark')}`);
       await new Promise((resolve) => setTimeout(resolve, 28_000));
       await browser.run(click('wake'));
@@ -62,7 +62,7 @@ test.skipIf(!chrome)(
       expect(await browser.run(text('last'))).toMatch(/Last night: [1-9]\d* moments?/);
       expect(await browser.run(text('progress'))).toBe('1 of 60 nights that count. 1 in all.');
       await browser.run(`${click('early')}, ${click('really')}`);
-      await browser.until(`${text('rows')}.includes('Sound 1 nights. Knew they were dreaming: 1')`);
+      await browser.until(`${text('rows')}.includes('Sound 1 night. Knew they were dreaming: 1')`);
 
       // With a login and a watch.
       await browser.open(`${origin}/night/`);
@@ -75,13 +75,13 @@ test.skipIf(!chrome)(
         body: '${JSON.stringify({ email: 'night@example.com', password: PASSWORD })}',
       }).then(() => location.assign('/night/'))`);
       await browser.until(`location.pathname === '/night/' && ${text('progress')}`);
-      await browser.run(click('start'));
+      await browser.press('start');
       await browser.until(`${text('trouble')} === 'Set how loud first.'`);
       await browser.run(`${click('play')}, ${click('louder')}`);
       await browser.until(`!${hidden('barely')}`);
       await browser.run(click('barely-this'));
       await browser.until(`!${hidden('level-set')}`);
-      await browser.run(click('start'));
+      await browser.press('start');
       await browser.until(`${text('trouble')}.startsWith("Your watch can't be reached")`);
 
       let shaken = 0;
@@ -103,7 +103,7 @@ test.skipIf(!chrome)(
       await browser.run(click('buzz'));
       await browser.until(`${text('buzz-says')} === 'Your watch got it.'`);
       expect(shaken).toBe(80);
-      await browser.run(click('start'));
+      await browser.press('start');
       await browser.until(`!${hidden('dark')}`);
       // Kept, so that a phone that restarts at night still asks in the morning.
       await browser.open(`${origin}/night/`);

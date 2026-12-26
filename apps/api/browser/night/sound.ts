@@ -8,6 +8,7 @@ export const TONE = 500;
 
 const FADE_IN_SECONDS = 30;
 const FADE_OUT_SECONDS = 2;
+const ALLOWED_MILLIS = 2_000;
 /** However loud somebody sets it. */
 const LOUDEST = 0.5;
 /**
@@ -45,11 +46,16 @@ export class Sound {
     this.volume.connect(this.context.destination);
   }
 
-  /** A browser allows sound only after a touch, so call this from one. */
+  /** A browser allows sound only after a touch, so call this from one. False if it still doesn't. */
   async allow() {
     if (!this.started) buildSound(this.context, this.volume).start();
     this.started = true;
-    await this.context.resume();
+    // Where it isn't allowed, this never ends.
+    await Promise.race([
+      this.context.resume(),
+      new Promise((resolve) => setTimeout(resolve, ALLOWED_MILLIS)),
+    ]);
+    return this.context.state === 'running';
   }
 
   play(level: number, seconds = FADE_IN_SECONDS) {

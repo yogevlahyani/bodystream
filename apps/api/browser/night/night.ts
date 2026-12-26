@@ -179,7 +179,8 @@ async function start() {
   say('trouble', '');
   if (!test.sound && !test.vibration) return say('trouble', 'Turn on at least one of the two.');
   if (test.sound && test.barely === null) return say('trouble', 'Set how loud first.');
-  await sound.allow();
+  if (!(await sound.allow()) && test.sound)
+    return say('trouble', "This browser doesn't let the page play sound. Press again.");
   const watch = await source.ask().catch(() => null);
   if (!watch) return say('trouble', "Your watch can't be reached. Check its Wi-Fi.");
   if (!watch.recording) return say('trouble', "Your watch isn't recording. Start it there first.");
@@ -244,7 +245,7 @@ function results() {
       `luck alone does this ${Math.max(1, Math.round(part * 100))}% of the time`;
     row.append(
       name,
-      ` ${nights} nights. Knew they were dreaming: ${lucid}${luck ? ` (${chance(luck.lucid)})` : ''}. ` +
+      ` ${nights} ${nights === 1 ? 'night' : 'nights'}. Knew they were dreaming: ${lucid}${luck ? ` (${chance(luck.lucid)})` : ''}. ` +
         `Vividness: ${vivid === null ? 'no dreams' : vivid.toFixed(1)}${luck && vivid !== null ? ` (${chance(luck.vivid)})` : ''}.`,
     );
     return row;
