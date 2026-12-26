@@ -133,6 +133,7 @@ test.skipIf(!chrome)(
       const told = (type: string) => `window.told?.filter((said) => said.type === '${type}')`;
       await browser.open(`${origin}/night/?app`);
       await browser.until(`location.search === '?app' && ${told('ask')}?.length === 1`);
+      expect(await browser.run(hidden('title'))).toBe(true);
       await browser.run(click('buzz'));
       await browser.until(`${text('buzz-says')} === 'Your watch got it.'`);
       expect(await browser.run(`JSON.stringify(${told('listen')}.map(({ on }) => on))`)).toBe(

@@ -20,7 +20,7 @@ import { Pair, Settings } from './Settings';
 import { sendTracking } from './tracking';
 import { Hideable, Notice, Page, Problem, Quiet, Tabs, TitleBar } from './ui';
 
-const TABS = ['Now', 'Night', 'History', 'Settings'] as const;
+const TABS = ['Now', 'History', 'Settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const LIVE_EVERY = 2_000;
@@ -35,6 +35,8 @@ const active = (devices: Device[]) => devices.filter((device) => !device.revoked
 export function Home({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('Now');
   const now = tab === 'Now';
+  /** The page for the night, on the whole screen. It opens from the settings. */
+  const [night, setNight] = useState(false);
   /** While a night runs, with nothing else on the screen. */
   const [dark, setDark] = useState(false);
   const [devices, setDevices] = useState<Device[]>();
@@ -122,15 +124,16 @@ export function Home({ email }: { email: string }) {
     return () => setSettled((old) => old + 1);
   }, [tab]);
 
-  // Android's back button goes to the main page first, and doesn't end a night.
+  // Android's back button goes one step back first, and doesn't end a night.
   useEffect(() => {
     if (now) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!dark) setTab('Now');
+      if (night) setNight(dark);
+      else setTab('Now');
       return true;
     });
     return () => back.remove();
-  }, [dark, now]);
+  }, [dark, night, now]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -156,7 +159,7 @@ export function Home({ email }: { email: string }) {
   };
 
   return (
-    <Tabs names={TABS} shown={tab} onShow={setTab} dark={dark}>
+    <Tabs names={TABS} shown={tab} onShow={setTab} bar={!night} dark={dark}>
       <Hideable hidden={!now}>
         <Page
           refreshControl={refreshControl}
@@ -196,9 +199,9 @@ export function Home({ email }: { email: string }) {
           )}
         </Page>
       </Hideable>
-      {tab === 'Night' && <Night dark={dark} onDark={setDark} />}
       {tab === 'History' && <History refreshControl={refreshControl} version={version} />}
-      {tab === 'Settings' && (
+      {night && <Night dark={dark} onDark={setDark} onClose={() => setNight(false)} />}
+      {tab === 'Settings' && !night && (
         <Page>
           <TitleBar>Settings</TitleBar>
           <Problem>{problem}</Problem>
@@ -207,6 +210,7 @@ export function Home({ email }: { email: string }) {
             devices={devices ?? []}
             onPaired={waitForWatch}
             onChange={() => load(true)}
+            onNight={() => setNight(true)}
           />
         </Page>
       )}

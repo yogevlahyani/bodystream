@@ -339,6 +339,8 @@ $('strength').addEventListener('change', () => {
 document.addEventListener('visibilitychange', () => {
   if (!phone && document.visibilityState === 'visible') void running?.hold();
 });
+// The app has its own title above the page.
+show('title', !phone);
 if (!isDemo) {
   void navigator.storage?.persist?.();
   // A browser goes to the login now, and not when somebody is about to sleep.

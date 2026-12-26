@@ -19,6 +19,7 @@ const fromPage = (message: object, url = 'https://test') =>
     page().props['onMessage']({ nativeEvent: { url, data: JSON.stringify(message) } }),
   );
 const onDark = jest.fn();
+const onClose = jest.fn();
 const watch = (id: string, ageSeconds: number, battery: number): api.Live => ({
   id,
   ageSeconds,
@@ -31,7 +32,7 @@ beforeEach(() => jest.resetAllMocks());
 
 test('asks the server for the page, and never gives it the login', async () => {
   mocked.getLive.mockResolvedValue([watch('old', 900, 12), watch('new', 3, 83)]);
-  await render(<Night dark={false} onDark={onDark} />);
+  await render(<Night dark={false} onDark={onDark} onClose={onClose} />);
   expect(page().props['source']).toEqual({ uri: 'https://test/night/' });
   expect(page().props['mediaPlaybackRequiresUserAction']).toBe(false);
   await fromPage({ type: 'ask', id: 1 });
@@ -43,7 +44,7 @@ test('asks the server for the page, and never gives it the login', async () => {
 
 test('passes the vibration on, and what went wrong', async () => {
   mocked.vibrate.mockResolvedValueOnce(true);
-  await render(<Night dark={false} onDark={onDark} />);
+  await render(<Night dark={false} onDark={onDark} onClose={onClose} />);
   await fromPage({ type: 'vibrate', id: 1, strength: 80 });
   expect(mocked.vibrate).toHaveBeenCalledWith(80);
   mocked.vibrate.mockRejectedValueOnce(new Error('The server answered 500'));
@@ -55,7 +56,7 @@ test('passes the vibration on, and what went wrong', async () => {
 });
 
 test('listens slowly while the page wants it, and no longer', async () => {
-  const { unmount } = await render(<Night dark={false} onDark={onDark} />);
+  const { unmount } = await render(<Night dark={false} onDark={onDark} onClose={onClose} />);
   await fromPage({ type: 'listen', on: true });
   const [take, signal, every] = jest.mocked(keepReading).mock.calls[0]!;
   expect(every).toBe(5_000);
@@ -70,11 +71,11 @@ test('listens slowly while the page wants it, and no longer', async () => {
 });
 
 test('keeps the screen on during a night, and only then', async () => {
-  const { rerender } = await render(<Night dark={false} onDark={onDark} />);
+  const { rerender } = await render(<Night dark={false} onDark={onDark} onClose={onClose} />);
   await fromPage({ type: 'dark', on: true });
   expect(onDark).toHaveBeenLastCalledWith(true);
   expect(useKeepAwake).not.toHaveBeenCalled();
-  await rerender(<Night dark onDark={onDark} />);
+  await rerender(<Night dark onDark={onDark} onClose={onClose} />);
   expect(useKeepAwake).toHaveBeenCalled();
   // A page that starts again is on its first screen.
   await act(async () => page().props['onLoadStart']());
@@ -85,7 +86,7 @@ test('lets the person choose where a copy goes, and says when the server is too 
   const share = jest
     .spyOn(Share, 'share')
     .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
-  await render(<Night dark={false} onDark={onDark} />);
+  await render(<Night dark={false} onDark={onDark} onClose={onClose} />);
   await fromPage({ type: 'copy', text: '{}' });
   expect(share).toHaveBeenCalledWith({ message: '{}' });
   await act(async () => page().props['onHttpError']({ nativeEvent: { statusCode: 404 } }));

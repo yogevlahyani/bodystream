@@ -16,12 +16,15 @@ export function Settings({
   devices,
   onPaired,
   onChange,
+  onNight,
 }: {
   email: string;
   devices: Device[];
   /** Waits until the new watch is in the list. */
   onPaired: () => Promise<void>;
   onChange: () => Promise<void>;
+  /** Opens the page for the night. */
+  onNight: () => void;
 }) {
   const [adding, setAdding] = useState(false);
   const paired = async () => {
@@ -39,6 +42,16 @@ export function Settings({
         devices.length > 0 && (
           <Button kind="plain" label="Pair another watch" onPress={() => setAdding(true)} />
         )
+      )}
+      {devices.length > 0 && (
+        <Card>
+          <Heading>Night</Heading>
+          <Quiet>
+            Test whether a soft 40 Hz sound or a vibration changes your dreams. It starts when
+            you're probably dreaming.
+          </Quiet>
+          <Button label="Open" onPress={onNight} />
+        </Card>
       )}
       {devices.length > 0 && <SparkyCard owner={email} />}
       <ThisPhone owner={email} onChange={() => void onChange()} />

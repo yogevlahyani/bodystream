@@ -71,7 +71,7 @@ const averages: api.Averages = {
   },
 };
 
-async function openTab(name: 'Night' | 'History' | 'Settings') {
+async function openTab(name: 'History' | 'Settings') {
   const user = userEvent.setup();
   await render(<Home email="me@example.com" />);
   await user.press(await screen.findByRole('tab', { name }));
@@ -111,7 +111,7 @@ beforeEach(() => {
   motion.state.mockReturnValue(noMotion);
 });
 
-test('hides everything else during a night, and the back button does not end it', async () => {
+test('opens the night from the settings, and the back button does not end it', async () => {
   const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = [];
   const listeners = jest
     .spyOn(BackHandler, 'addEventListener')
@@ -120,18 +120,24 @@ test('hides everything else during a night, and the back button does not end it'
       return { remove: jest.fn() };
     });
   const back = () => act(async () => void handlers.at(-1)!({} as never));
-  await openTab('Night');
+  const user = await openTab('Settings');
+  await user.press(await screen.findByRole('button', { name: 'Open' }));
   const fromPage = (message: object) =>
     act(async () =>
       screen.getByTestId('page').props['onMessage']({
         nativeEvent: { url: 'https://test', data: JSON.stringify(message) },
       }),
     );
-  await fromPage({ type: 'dark', on: true });
   expect(screen.queryByRole('tab')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  await fromPage({ type: 'dark', on: true });
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   await back();
   expect(screen.getByTestId('page').props['source']).toEqual({ uri: 'https://test/night/' });
   await fromPage({ type: 'dark', on: false });
+  await back();
+  expect(screen.queryByTestId('page')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Settings' })).toBeSelected();
   await back();
   expect(screen.getByRole('tab', { name: 'Now' })).toBeSelected();
   listeners.mockRestore();

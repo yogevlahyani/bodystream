@@ -72,19 +72,22 @@ export function Tabs<Name extends string>({
   names,
   shown,
   onShow,
+  bar,
   dark,
   children,
 }: PropsWithChildren<{
   names: readonly Name[];
   shown: Name;
   onShow: (name: Name) => void;
-  /** Only the page itself, around it black. */
+  /** False while a page has the whole screen. */
+  bar: boolean;
+  /** Black around the page. */
   dark: boolean;
 }>) {
   return (
     <SafeAreaView style={[styles.screen, dark && styles.dark]}>
       <View style={styles.fill}>{children}</View>
-      {!dark && (
+      {bar && (
         <View style={styles.tabs} accessibilityRole="tablist">
           {names.map((name) => (
             <Pressable
@@ -99,7 +102,12 @@ export function Tabs<Name extends string>({
                 collapsable={false}
                 style={[styles.tabPill, name === shown && styles.tabPillShown]}
               >
-                <Text style={[styles.tabText, name === shown && styles.tabTextShown]}>{name}</Text>
+                <Text
+                  style={[styles.tabText, name === shown && styles.tabTextShown]}
+                  numberOfLines={1}
+                >
+                  {name}
+                </Text>
               </View>
             </Pressable>
           ))}
