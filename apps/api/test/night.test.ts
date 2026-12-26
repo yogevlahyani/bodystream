@@ -135,7 +135,9 @@ test('finds the dreams of a made-up night', () => {
   for (let i = 0; i < 470; i++) {
     const streams = madeUp(i, start);
     for (const minute of minutes.add({ watch: 'w', sentAt: 0, clock: 0, streams })) {
-      if (on) dreams(minute.minute - first) ? right++ : wrong++;
+      const dreamt = dreams(minute.minute - first);
+      if (on && dreamt) right++;
+      else if (on) wrong++;
       const turn = player.minute(minute.minute + 1, rem.add(minute));
       if (turn) on = turn === 'start';
     }
