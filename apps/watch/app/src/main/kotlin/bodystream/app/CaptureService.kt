@@ -251,6 +251,8 @@ class CaptureService : Service(), Sink {
         }
         // One lost question doesn't end the live view.
         val now = seen?.let { it > 0 } ?: (watched && time - seenAt < LOST_MILLIS)
+        // Nobody looks, so hold a question open. Otherwise the next one is a minute away, and so is a live view.
+        if (!now && seen == 0L) waitForLook()
         if (now == watched) return
         watched = now
         handler.removeCallbacks(reports)
@@ -262,7 +264,6 @@ class CaptureService : Service(), Sink {
             cut { UploadWorker.runNow(this) }
         } else {
             live.stop()
-            if (seen == 0L) waitForLook()
         }
         handler.post(reports)
     }
