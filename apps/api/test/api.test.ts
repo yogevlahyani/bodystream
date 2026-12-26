@@ -325,9 +325,9 @@ describe('labels and live values', () => {
         .set({ Authorization: `Bearer ${to.token}` })
         .send(body);
     /** Opens the phone's connection and reads messages from it. */
-    const open = async (who: Record<string, string>) => {
+    const open = async (who: Record<string, string>, query = '') => {
       const closed = new AbortController();
-      const response = await fetch(`${base}/v1/live/stream`, {
+      const response = await fetch(`${base}/v1/live/stream${query}`, {
         headers: who,
         signal: closed.signal,
       });
@@ -393,6 +393,54 @@ describe('labels and live values', () => {
       expect(await held).toMatchObject({ watched: true });
       expect(await wait(60)).toMatchObject({ watched: true });
       phone.close();
+    });
+
+    test('tells the phone that a watch rests on its charger', async () => {
+      const person = await newUser(app, 'charges@example.com');
+      const watch = await newDevice(app, person);
+      const values = { watch: [60, 1, 0, 0, 30] };
+      await app.http
+        .post(`/v1/watch/${watch.id}`)
+        .set({ Authorization: `Bearer ${watch.token}` })
+        .send({ recording: true, paused: true, problem: null, values, labels: [] })
+        .expect(200);
+      const { body } = await app.http.get('/v1/live').set(person).expect(200);
+      expect(body.watches).toMatchObject([{ recording: true, paused: true, values }]);
+    });
+
+    test('says how often to send, and passes a vibration on once', async () => {
+      const person = await newUser(app, 'vibrates@example.com');
+      const watch = await newDevice(app, person);
+      const ask = async () =>
+        (
+          await app.http
+            .post(`/v1/watch/${watch.id}`)
+            .set({ Authorization: `Bearer ${watch.token}` })
+            .send({ recording: true, problem: null, values: {}, labels: [] })
+        ).body;
+      const vibrate = (strength: number) =>
+        app.http.post('/v1/live/vibrate').set(person).send({ strength });
+      await app.http.post('/v1/live/vibrate').send({ strength: 9 }).expect(401);
+      await vibrate(0).expect(400);
+      await app.http.get('/v1/live/stream?every=10').set(person).expect(400);
+
+      const night = await open(person, '?every=5000');
+      expect(await ask()).toMatchObject({ watched: true, every: 5_000 });
+      const phone = await open(person);
+      expect(await ask()).toMatchObject({ watched: true, every: 250 });
+      phone.close();
+      await expect.poll(async () => (await ask()).every).toBe(5_000);
+
+      const asked = vibrate(80).then(({ body }) => body);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      // An older watch app doesn't know what to do with it.
+      expect((await send(watch).expect(200)).body).not.toHaveProperty('vibrate');
+      const able = { ...message, vibrates: true };
+      expect((await send(watch, able).expect(200)).body.vibrate).toBe(80);
+      expect(await asked).toEqual({ arrived: true });
+      expect((await send(watch, able).expect(200)).body).not.toHaveProperty('vibrate');
+      expect(await night.next()).toEqual({ watch: watch.id, ...message });
+      night.close();
     });
 
     test('a server that stops lets go of the phones and the watches', async () => {

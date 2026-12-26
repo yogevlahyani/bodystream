@@ -286,6 +286,8 @@ export const oauthClientAssertion = pgTable('oauth_client_assertion', {
 
 export interface Live {
   recording: boolean;
+  /** Resting on the charger. */
+  paused?: boolean | undefined;
   /** Why a sensor gives nothing, in words for the person. */
   problem: string | null;
   /** The newest sample of each stream, without its time. */

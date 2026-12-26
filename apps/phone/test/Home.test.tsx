@@ -229,6 +229,23 @@ test('shows every sample while the connection is open, and how far behind it is'
   expect(screen.getByText('25.0 a second')).toBeTruthy();
 });
 
+test('a watch on its charger is no reason to worry', async () => {
+  mocked.getLive.mockResolvedValue([
+    {
+      id: 'watch-1',
+      ageSeconds: 1,
+      recording: true,
+      paused: true,
+      problem: null,
+      values: { watch: [60, 1, 0, 0, 30] },
+    },
+  ]);
+  await render(<Home email="me@example.com" />);
+  expect(await screen.findByText(/^Paused while it charges/)).toBeTruthy();
+  expect(screen.queryByText(/isn't recording/)).toBeNull();
+  expect(screen.queryByText('Live')).toBeNull();
+});
+
 test('says plainly that the watch stopped recording', async () => {
   mocked.getLive.mockResolvedValue([
     { id: 'watch-1', ageSeconds: 3_000, recording: false, problem: null, values: {} },

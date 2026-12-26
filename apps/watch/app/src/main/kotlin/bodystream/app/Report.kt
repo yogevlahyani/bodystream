@@ -14,18 +14,20 @@ fun labels(context: Context): Labels = sharedLabels ?: synchronized(Labels::clas
 }
 
 /**
- * Tells the server how the watch is doing and sends the labels. Returns true while somebody has the
- * phone app open, and otherwise waits up to [waitSeconds] for that. Not for the main thread.
+ * Tells the server how the watch is doing and sends the labels. While somebody has the phone app open,
+ * returns how often they want new samples, in milliseconds. Otherwise waits up to [waitSeconds] for
+ * that, and returns 0. Not for the main thread.
  */
 @Throws(IOException::class)
-fun report(context: Context, waitSeconds: Int = 0): Boolean {
+fun report(context: Context, waitSeconds: Int = 0): Long {
     val settings = Settings(context)
-    val registration = settings.registration ?: return false
+    val registration = settings.registration ?: return 0
     val service = CaptureService.running
     val waiting = labels(context).waiting()
     val answer = Server(BuildConfig.SERVER_URL).report(
         registration,
         recording = service != null,
+        paused = service?.paused == true,
         problem = settings.sensorProblem,
         values = service?.newest.orEmpty(),
         labels = waiting,
@@ -33,9 +35,9 @@ fun report(context: Context, waitSeconds: Int = 0): Boolean {
     )
     if (answer == null) {
         settings.unpair()
-        return false
+        return 0
     }
     labels(context).sent(waiting)
     settings.labelNames = answer.labelNames
-    return answer.watched
+    return if (answer.watched) answer.everyMillis else 0
 }

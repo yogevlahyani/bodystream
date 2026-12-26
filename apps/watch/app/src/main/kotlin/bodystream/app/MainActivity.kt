@@ -213,14 +213,17 @@ class MainActivity : Activity() {
     private fun showHome(service: CaptureService?) {
         val paired = settings.registration != null
         if (service != null) {
-            state.say("● Recording ${elapsed(System.currentTimeMillis() - service.startedAt)}")
-            state.setTextColor(Ui.RED)
+            val paused = service.paused == true
+            state.say(
+                if (paused) "Paused while it charges" else "● Recording ${elapsed(System.currentTimeMillis() - service.startedAt)}",
+            )
+            state.setTextColor(if (paused) Ui.TEXT else Ui.RED)
             big.setTextColor(Ui.TEXT)
             big.say(service.bpm?.let { "$it bpm" })
             val label = labels(this).running(System.currentTimeMillis())
             small.say(
                 note ?: label?.let { "${it.name ?: "Label"}, ${elapsed(System.currentTimeMillis() - it.startsAt)}" }
-                    ?: "${service.counts.size} kinds of data coming in",
+                    ?: if (paused) "It goes on when you take it off" else "${service.counts.size} kinds of data coming in",
             )
             showLabelButton(label != null)
             showMain(if (service.finishing) "Saving" else "Stop", Ui.SURFACE, Ui.TEXT)
@@ -238,7 +241,7 @@ class MainActivity : Activity() {
                 main,
                 stayAwake,
                 labelButton.takeIf { recording && !service.finishing },
-                measurements.takeIf { recording },
+                measurements.takeIf { recording && service.paused != true },
                 pair.takeIf { !paired },
                 send.takeIf { paired },
             ).toTypedArray(),

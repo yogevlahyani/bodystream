@@ -7,6 +7,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -78,14 +79,25 @@ class ServerTest {
         assertEquals(listOf("Walk"), later.labelNames)
 
         val stream = http.send(
-            HttpRequest.newBuilder(URI("$url/v1/live/stream")).header("Authorization", "Bearer $session").build(),
+            HttpRequest.newBuilder(URI("$url/v1/live/stream?every=5000")).header("Authorization", "Bearer $session").build(),
             BodyHandlers.ofLines(),
         )
         val clock = ServerClock()
-        server.live(registration, mapOf("ppg" to listOf(listOf<Number>(now, 7, NO_INT))), clock)
+        val samples = mapOf("ppg" to listOf(listOf<Number>(now, 7, NO_INT)))
+        assertNull(server.live(registration, samples, clock))
+        assertEquals(5_000, assertNotNull(server.report(registration, true, null, values, emptyList())).everyMillis)
         assertTrue(assertNotNull(clock.ahead) in -60_000.0..60_000.0)
         val message = JSONObject(stream.body().filter { it.startsWith("data: ") }.findFirst().get().removePrefix("data: "))
         assertEquals("[[$now,7,null]]", message.getJSONObject("streams").getJSONArray("ppg").toString())
+
+        val asked = CompletableFuture.supplyAsync {
+            JSONObject(call("POST", "/v1/live/vibrate", JSONObject().put("strength", 80)).body())
+        }
+        val strength = generateSequence { Thread.sleep(200); server.live(registration, samples, clock) ?: 0 }
+            .take(50).firstOrNull { it > 0 }
+        assertEquals(80, strength)
+        assertTrue(asked.get().getBoolean("arrived"))
+        assertNull(server.live(registration, samples, clock))
 
         val label = JSONObject(call("GET", "/v1/labels").body()).getJSONArray("labels").getJSONObject(0)
         assertEquals("Walk", label.getString("name"))

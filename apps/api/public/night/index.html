@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0b0f14" />
+    <title>Night – Bodystream</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="home">
+      <h1>Night</h1>
+      <p>
+        When your watch says you're probably dreaming, this phone plays a soft sound that pulses 40
+        times a second, or your watch vibrates. Some nights nothing happens. You find out which
+        nights were which at the end.
+      </p>
+      <p id="progress" class="quiet"></p>
+      <p id="last" class="quiet" hidden></p>
+      <button id="start" class="main">Start the night</button>
+      <button id="finish" class="main" hidden>Good morning</button>
+      <p id="trouble" role="alert"></p>
+      <button id="see" hidden>See the results</button>
+
+      <section>
+        <label class="switch"
+          ><b>Sound</b> <input type="checkbox" id="sound-on" role="switch"
+        /></label>
+        <p class="quiet">
+          Put the phone where it lies at night and set its media volume to half. Then find the level
+          that you can just barely hear. Don't touch the volume after that.
+        </p>
+        <div class="row">
+          <button id="play">Play</button>
+          <button id="quieter">Quieter</button>
+          <button id="louder">Louder</button>
+        </div>
+        <div id="barely" hidden>
+          <button id="barely-this">I can just barely hear this</button>
+        </div>
+        <p id="level-says" class="quiet" role="status"></p>
+        <p id="level-set" class="quiet" hidden>The level is set.</p>
+      </section>
+
+      <section>
+        <label class="switch"
+          ><b>Vibration</b> <input type="checkbox" id="vibration-on" role="switch"
+        /></label>
+        <label for="strength" class="quiet">Strength</label>
+        <input type="range" id="strength" min="10" max="255" step="5" />
+        <button id="buzz">Try it</button>
+        <p id="buzz-says" class="quiet" role="status"></p>
+      </section>
+
+      <section class="quiet">
+        <p>
+          <b>Tonight:</b> phone plugged in, face up, near the bed, this page open. The watch charged
+          to 80% or more. It starts to listen after two hours, and stops if the watch falls to 25%.
+        </p>
+        <p>
+          <b>Leave it out</b> if you have epilepsy or ever had a seizure, or if your ears ring. Stop
+          if you sleep worse or get headaches.
+        </p>
+        <p>
+          It's a guess from your pulse and movement, not a sleep lab. Your answers stay in this
+          browser.
+        </p>
+        <div class="row">
+          <button id="copy">Save a copy</button>
+          <button id="early" hidden>End the test early</button>
+        </div>
+        <p>The copy also says which night was which, so don't read it before the end.</p>
+      </section>
+    </main>
+
+    <div id="dark" hidden>
+      <p id="dark-note" role="status"></p>
+      <button id="hush">Quiet for tonight</button>
+      <button id="wake">Good morning</button>
+    </div>
+
+    <main id="morning" hidden>
+      <h1>Good morning</h1>
+      <form id="report">
+        <fieldset>
+          <legend>Do you remember a dream?</legend>
+          <label><input type="radio" name="dream" value="yes" required /> Yes</label>
+          <label><input type="radio" name="dream" value="no" /> No</label>
+        </fieldset>
+        <div id="about" hidden>
+          <label for="vivid">How vivid was it? <b id="vivid-says">5</b> of 10</label>
+          <input type="range" id="vivid" name="vivid" min="0" max="10" value="5" />
+          <fieldset>
+            <legend>Did you know that you were dreaming, while it went on?</legend>
+            <label><input type="radio" name="lucid" value="no" checked /> No</label>
+            <label><input type="radio" name="lucid" value="yes" /> Yes</label>
+          </fieldset>
+          <label for="text">The dream, in a few words</label>
+          <textarea id="text" name="text" rows="4"></textarea>
+        </div>
+        <fieldset>
+          <legend>Did you notice a sound or a vibration in the night?</legend>
+          <label><input type="radio" name="noticed" value="no" required /> No</label>
+          <label><input type="radio" name="noticed" value="unsure" /> Not sure</label>
+          <label><input type="radio" name="noticed" value="yes" /> Yes</label>
+        </fieldset>
+        <button class="main">Save</button>
+      </form>
+    </main>
+
+    <main id="results" hidden>
+      <h1>Results</h1>
+      <ul id="rows"></ul>
+      <p class="quiet">
+        Below 5% it's worth a second test. Above that, luck explains it well enough.
+      </p>
+      <button id="back">Back</button>
+    </main>
+
+    <dialog id="sure">
+      <form method="dialog">
+        <p>End the test? You'll see which nights were which, and that can't be undone.</p>
+        <div class="row">
+          <button>Not yet</button>
+          <button id="really">End it</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="night.js"></script>
+  </body>
+</html>

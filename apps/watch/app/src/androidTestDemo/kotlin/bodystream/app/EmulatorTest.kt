@@ -1,6 +1,7 @@
 package bodystream.app
 
 import android.app.Activity
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -13,7 +14,9 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +53,13 @@ class EmulatorTest {
         return text to connection.getHeaderField("set-auth-token")
     }
 
+    /** An emulator hangs on a charger until it is told otherwise. */
+    private fun charge(on: Boolean) {
+        val command = if (on) "dumpsys battery set ac 1" else "dumpsys battery unplug"
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+    }
+
     /** An emulator that has just started takes a moment to get its network. */
     private fun waitForServer() {
         for (second in 60 downTo 0) {
@@ -64,8 +74,8 @@ class EmulatorTest {
     }
 
     /** Looks as the phone app does for some seconds, and returns the samples that came: arrival to sample. */
-    private fun watchLive(stream: String, seconds: Int): List<Pair<Long, Long>> {
-        val connection = URI("${BuildConfig.SERVER_URL}/v1/live/stream").toURL().openConnection() as HttpURLConnection
+    private fun watchLive(stream: String, seconds: Int, query: String = ""): List<Pair<Long, Long>> {
+        val connection = URI("${BuildConfig.SERVER_URL}/v1/live/stream$query").toURL().openConnection() as HttpURLConnection
         connection.setRequestProperty("Authorization", "Bearer $session")
         connection.readTimeout = 15_000
         val came = mutableListOf<Pair<Long, Long>>()
@@ -114,6 +124,7 @@ class EmulatorTest {
     @Test
     fun pairRecordAndUpload() {
         waitForServer()
+        charge(false)
         val person = JSONObject().put("email", "${UUID.randomUUID()}@example.com")
             .put("password", "correct horse battery").put("name", "Emulator")
         session = call("POST", "/api/auth/sign-up/email", person).second!!
@@ -135,6 +146,19 @@ class EmulatorTest {
             Log.i("BodystreamTest", facts)
             assertTrue(facts, live.size > 25 * 8 && times == times.sorted().distinct())
             assertTrue(facts, delays[delays.size / 2] < 1_500)
+            // Seldom is enough for the night. Nothing gets lost by it, and the watch vibrates when asked.
+            val arrived = CompletableFuture.supplyAsync {
+                Thread.sleep(8_000)
+                JSONObject(call("POST", "/v1/live/vibrate", JSONObject().put("strength", 80)).first)
+            }
+            val seldom = watchLive("ppg", 24, "?every=5000").filter { it.first > System.currentTimeMillis() - 12_000 }
+            val pieces = seldom.map { it.first / 1_000 }.distinct().size
+            val gap = seldom.zipWithNext { a, b -> b.second - a.second }.maxOrNull()
+            val slowly = "${seldom.size} samples in $pieces pieces, gap $gap"
+            Log.i("BodystreamTest", slowly)
+            assertTrue(slowly, seldom.size > 25 * 6 && pieces <= 8 && gap!! < 200)
+            assertTrue("vibrated", arrived.get().getBoolean("arrived"))
+            assertEquals(1, CaptureService.running!!.vibrated)
             app.press("Label")
             app.press("Something else")
             app.waitForText(Regex("End label"))
@@ -142,7 +166,25 @@ class EmulatorTest {
             app.waitForText(Regex("ECG: saved"), seconds = 45)
             val watch = JSONObject(call("GET", "/v1/live").first).getJSONArray("watches").getJSONObject(0)
             assertTrue("$watch", watch.getJSONObject("values").getJSONArray("heart_rate").getInt(0) == 60)
+            charge(true)
+            app.waitForText(Regex("Paused while it charges"))
+            Thread.sleep(4_000)
+            val before = CaptureService.running!!.counts.getValue("ppg")
+            Thread.sleep(3_000)
+            assertEquals(before, CaptureService.running!!.counts.getValue("ppg"))
+            val resting = JSONObject(call("GET", "/v1/live").first).getJSONArray("watches").getJSONObject(0)
+            assertTrue("$resting", resting.getBoolean("recording") && resting.getBoolean("paused"))
+            assertEquals("$resting", 1, resting.getJSONObject("values").getJSONArray("watch").getInt(1))
+            assertTrue("$resting", !resting.getJSONObject("values").has("heart_rate"))
+            charge(false)
+            app.waitForText(Regex("60 bpm"))
+            assertTrue(CaptureService.running!!.counts.getValue("ppg") > before)
             app.press("Stop")
+            app.waitForText(Regex("Not recording"))
+            // Off the charger again, it stays off, because somebody pressed Stop.
+            charge(true)
+            charge(false)
+            Thread.sleep(2_000)
             app.waitForText(Regex("Not recording"))
             app.waitForText(Regex("Sent "), seconds = 60)
         }

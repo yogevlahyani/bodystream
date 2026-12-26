@@ -39,6 +39,8 @@ Status 0 is normal, except for `heart_rate`, where it is 1. A missing number is 
 
 The streams from Android have gaps while the watch sleeps. On a Galaxy Watch Ultra worn for 14 hours, about half of `gyroscope`, `magnetometer` and `pressure` arrived, and all of what comes from Samsung. **Keep awake** in the watch app holds the processor on for them and costs battery.
 
+**On the charger** the sensors rest, because they would measure the charger. The watch app says **Paused while it charges**, still records the `watch` stream, and goes on by itself when you take the watch off the charger, unless you had pressed **Stop**.
+
 Samsung allows ECG, 100 Hz light and oxygen only for 30 seconds, one at a time, with the app on screen. Continuous readings during those 30 seconds may be off. Left out: body composition (needs your height, weight, age and sex), sweat loss, and skin conductance, which starts with the Watch8.
 
 This is for fitness and wellness only. It is not a medical device.
@@ -57,6 +59,31 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 - Times are Unix milliseconds by the watch's clock, the same as in the recording. `sentAt` is when the watch sent the piece, by the same clock.
 - `clock` is what to add to a watch time to get the server's time, or `null` while the watch doesn't know it yet.
 - Pieces arrive unevenly. To move smoothly, play a little behind the newest sample. `packages/live` does that.
+
+- **To save the watch's battery,** ask for `/v1/live/stream?every=5000`, in milliseconds from 250 to 5,000. The watch then sends that seldom, but still every sample. If somebody else listens too, the most impatient one decides.
+- **To make the watch vibrate,** `POST /v1/live/vibrate` with `{"strength":80}`, from 1 to 255. It goes out with the answer to the watch's next live samples, so somebody has to be listening. `{"arrived":true}` means that the watch got it.
+
+## Night
+
+`https://YOUR-SERVER/night/` is an experiment for the night: a guess from pulse and movement when you're probably in dream sleep (REM), and then a soft sound that pulses 40 times a second, or a vibration of the watch. `/night/?demo` shows it with made-up values, without a login.
+
+**Whether 40 Hz does anything to dreams, nobody knows.** The sleeping brain follows such a sound ([Hayat et al., 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9276533/)). Electric stimulation at 40 Hz made dreams more lucid in [one study](https://www.nature.com/articles/nn.3719) and not in [another](https://www.sciencedirect.com/science/article/abs/pii/S1053810019305070). So the page is a test: each night gets the sound, the vibration or nothing, by chance, and you find out at the end which it was. It takes 20 nights of each. The page compares what you wrote down in the mornings, and says how often luck alone makes such a difference.
+
+| On nights it never saw, of 30 people ([sleep-accel](https://physionet.org/content/sleep-accel/1.0.0/)) |                            |
+| ------------------------------------------------------------------------------------------------------ | -------------------------- |
+| Minutes with sound that were dream sleep                                                               | 69% (60 to 78), chance 30% |
+| Minutes with sound that they were awake                                                                | 6%                         |
+| Dream sleep that got sound                                                                             | 39%                        |
+
+They wore another watch, so how good it is on yours is not known.
+
+- **The sound** is a 500 Hz tone that swells and fades 40 times a second. A plain 40 Hz tone is too deep for a phone's speaker. It fades in over 30 seconds, plays for 15 minutes at most and 90 in a night, and stops when your wrist moves or the data stops coming.
+- **How loud:** 15 dB above what you just barely hear. Below that the brain hardly follows it ([Ross et al., 2000](https://scispace.com/pdf/a-high-precision-magnetoencephalographic-study-of-human-leibg2498j.pdf)). From about 35 dB in the room, sound starts to disturb sleep ([WHO](https://www.who.int/europe/publications/i/item/9789289041737)).
+- **Leave it out** if you have epilepsy or ever had a seizure, or if your ears ring. Trials of 40 Hz sound and light leave such people out, and [in one](https://www.medrxiv.org/content/10.1101/2023.03.23.23287637v1), 15% of the people with it got ringing ears and 22% headaches.
+- **Battery:** the watch sends live from two hours after you start, and the page stops at 25%.
+- **Your answers** stay in that browser. The server doesn't get them.
+
+`scripts/make-rem` trained the model (`apps/api/public/night/rem.json`) on [Walch, 2019](https://physionet.org/content/sleep-accel/1.0.0/), which is free under the [ODC Attribution License](https://physionet.org/content/sleep-accel/view-license/1.0.0/).
 
 ## Breathing rate
 
@@ -131,7 +158,7 @@ pnpm dev
 
 - **Tests:** `DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres pnpm test`. They make and drop their own databases.
 - **Phone app:** `cp apps/phone/.env.example apps/phone/.env`, then `pnpm --filter @bodystream/phone android`.
-- **Watch app without a watch:** `pnpm --filter @bodystream/watch install:demo` puts a version with made-up signals on a Wear OS emulator.
+- **Watch app without a watch:** `pnpm --filter @bodystream/watch install:demo` puts a version with made-up signals on a Wear OS emulator. An emulator counts as charging, so run `adb shell dumpsys battery unplug`.
 
 ## Put it on your phone
 
