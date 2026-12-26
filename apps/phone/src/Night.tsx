@@ -7,7 +7,7 @@ import { getLive, vibrate } from './api';
 import { messageOf } from './format';
 import { keepReading } from './liveStream';
 import { ServerPage } from './ServerPage';
-import { Problem } from './ui';
+import { Problem, TitleBar } from './ui';
 
 /** Every few seconds is enough at night, and saves the watch's battery. */
 const EVERY_MILLIS = 5_000;
@@ -21,7 +21,15 @@ type FromPage =
   | { type: 'copy'; text: string };
 
 /** The server's page for the night. It asks for what it needs from here. */
-export function Night({ dark, onDark }: { dark: boolean; onDark: (dark: boolean) => void }) {
+export function Night({
+  dark,
+  onDark,
+  onClose,
+}: {
+  dark: boolean;
+  onDark: (dark: boolean) => void;
+  onClose: () => void;
+}) {
   const page = useRef<WebView<object>>(null);
   const listening = useRef<AbortController>(undefined);
   const [problem, setProblem] = useState('');
@@ -60,9 +68,11 @@ export function Night({ dark, onDark }: { dark: boolean; onDark: (dark: boolean)
 
   return (
     <>
-      {dark && <Awake />}
-      {problem !== '' && (
-        <View style={{ padding: 16 }}>
+      {dark ? (
+        <Awake />
+      ) : (
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+          <TitleBar action={{ label: 'Close', sign: '×', onPress: onClose }}>Night</TitleBar>
           <Problem>{problem}</Problem>
         </View>
       )}
