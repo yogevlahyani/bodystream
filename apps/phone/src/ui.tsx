@@ -72,30 +72,39 @@ export function Tabs<Name extends string>({
   names,
   shown,
   onShow,
+  dark,
   children,
-}: PropsWithChildren<{ names: readonly Name[]; shown: Name; onShow: (name: Name) => void }>) {
+}: PropsWithChildren<{
+  names: readonly Name[];
+  shown: Name;
+  onShow: (name: Name) => void;
+  /** Only the page itself, around it black. */
+  dark: boolean;
+}>) {
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, dark && styles.dark]}>
       <View style={styles.fill}>{children}</View>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {names.map((name) => (
-          <Pressable
-            key={name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: name === shown }}
-            onPress={() => onShow(name)}
-            style={({ pressed }) => [styles.tab, pressed && styles.faded]}
-          >
-            {/* Android forgets the round corners of a view that it only makes once it has a color. */}
-            <View
-              collapsable={false}
-              style={[styles.tabPill, name === shown && styles.tabPillShown]}
+      {!dark && (
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {names.map((name) => (
+            <Pressable
+              key={name}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: name === shown }}
+              onPress={() => onShow(name)}
+              style={({ pressed }) => [styles.tab, pressed && styles.faded]}
             >
-              <Text style={[styles.tabText, name === shown && styles.tabTextShown]}>{name}</Text>
-            </View>
-          </Pressable>
-        ))}
-      </View>
+              {/* Android forgets the round corners of a view that it only makes once it has a color. */}
+              <View
+                collapsable={false}
+                style={[styles.tabPill, name === shown && styles.tabPillShown]}
+              >
+                <Text style={[styles.tabText, name === shown && styles.tabTextShown]}>{name}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -451,6 +460,7 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
+  dark: { backgroundColor: '#000000' },
   screen: { flex: 1, backgroundColor: color.background },
   fill: { flex: 1 },
   hidden: { display: 'none' },

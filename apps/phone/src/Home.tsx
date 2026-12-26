@@ -14,12 +14,13 @@ import { BODY_HEIGHT } from './Body';
 import { daysAgo, lacksBodySensors, messageOf } from './format';
 import { History } from './History';
 import { useLive } from './liveStream';
+import { Night } from './Night';
 import { Now, Warnings } from './Now';
 import { Pair, Settings } from './Settings';
 import { sendTracking } from './tracking';
 import { Hideable, Notice, Page, Problem, Quiet, Tabs, TitleBar } from './ui';
 
-const TABS = ['Now', 'History', 'Settings'] as const;
+const TABS = ['Now', 'Night', 'History', 'Settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const LIVE_EVERY = 2_000;
@@ -34,6 +35,8 @@ const active = (devices: Device[]) => devices.filter((device) => !device.revoked
 export function Home({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>('Now');
   const now = tab === 'Now';
+  /** While a night runs, with nothing else on the screen. */
+  const [dark, setDark] = useState(false);
   const [devices, setDevices] = useState<Device[]>();
   const [latest, setLatest] = useState<Day>();
   const [today, setToday] = useState<{ from: Date; averages: Averages }>();
@@ -79,6 +82,7 @@ export function Home({ email }: { email: string }) {
 
   // Everything again now and then, and the live values every 2 seconds, while the app is open.
   useEffect(() => {
+    if (dark) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let loadedAt = 0;
     let round = 0;
@@ -110,7 +114,7 @@ export function Home({ email }: { email: string }) {
       stop();
       subscription.remove();
     };
-  }, [load, now]);
+  }, [dark, load, now]);
 
   // SparkyFitness may have been connected there, and then the body has a new shape.
   useEffect(() => {
@@ -118,15 +122,15 @@ export function Home({ email }: { email: string }) {
     return () => setSettled((old) => old + 1);
   }, [tab]);
 
-  // Android's back button goes to the main page first.
+  // Android's back button goes to the main page first, and doesn't end a night.
   useEffect(() => {
     if (now) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setTab('Now');
+      if (!dark) setTab('Now');
       return true;
     });
     return () => back.remove();
-  }, [now]);
+  }, [dark, now]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -152,7 +156,7 @@ export function Home({ email }: { email: string }) {
   };
 
   return (
-    <Tabs names={TABS} shown={tab} onShow={setTab}>
+    <Tabs names={TABS} shown={tab} onShow={setTab} dark={dark}>
       <Hideable hidden={!now}>
         <Page
           refreshControl={refreshControl}
@@ -192,6 +196,7 @@ export function Home({ email }: { email: string }) {
           )}
         </Page>
       </Hideable>
+      {tab === 'Night' && <Night dark={dark} onDark={setDark} />}
       {tab === 'History' && <History refreshControl={refreshControl} version={version} />}
       {tab === 'Settings' && (
         <Page>

@@ -1,3 +1,4 @@
+import { phoneApp } from './app.js';
 import { demo } from './demo.js';
 import { Minutes } from './minutes.js';
 import {
@@ -18,7 +19,8 @@ import { server } from './watch.js';
 
 const MINUTE = 60_000;
 const isDemo = new URLSearchParams(location.search).has('demo');
-const source = isDemo ? demo() : server;
+const phone = isDemo ? null : phoneApp();
+const source = isDemo ? demo() : (phone ?? server);
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const show = (id: string, shown: boolean) => ($(id).hidden = !shown);
 const say = (id: string, text: string) => ($(id).textContent = text);
@@ -41,6 +43,10 @@ let running: Running | null = null;
 
 /** Keeps the screen on, and with it the page. */
 async function stayOn() {
+  if (phone) {
+    phone.dark(true);
+    return () => phone.dark(false);
+  }
   try {
     const lock = await navigator.wakeLock.request('screen');
     return () => void lock.release();
@@ -204,7 +210,7 @@ async function start() {
   show('dark', true);
   say('dark-note', 'Good night.');
   running = new Running(await model, night);
-  document.documentElement.requestFullscreen?.().catch(() => undefined);
+  if (!phone) document.documentElement.requestFullscreen?.().catch(() => undefined);
 }
 
 function morning() {
@@ -256,10 +262,10 @@ function results() {
 }
 
 function copy() {
+  const text = JSON.stringify(test, null, 1);
+  if (phone) return phone.copy(text);
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(
-    new Blob([JSON.stringify(test, null, 1)], { type: 'application/json' }),
-  );
+  link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   link.download = 'nights.json';
   link.click();
   URL.revokeObjectURL(link.href);
@@ -331,11 +337,11 @@ $('strength').addEventListener('change', () => {
   save();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void running?.hold();
+  if (!phone && document.visibilityState === 'visible') void running?.hold();
 });
 if (!isDemo) {
   void navigator.storage?.persist?.();
-  // Goes to the login now, and not when somebody is about to sleep.
+  // A browser goes to the login now, and not when somebody is about to sleep.
   void source.ask().catch(() => null);
 }
 home();

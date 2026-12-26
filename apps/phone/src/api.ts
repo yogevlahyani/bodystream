@@ -113,13 +113,16 @@ function answered(now: string, asked: number) {
   ahead = Date.parse(now) - (asked + took / 2);
 }
 
-/** The open connection that brings every live sample. */
-export async function openLive(signal: AbortSignal) {
-  const response = await openFetch(`${getServer()}/v1/live/stream`, {
-    headers: { Cookie: await auth.getCookie() },
-    credentials: 'omit',
-    signal,
-  });
+/** The open connection that brings every live sample, at once or only every so many milliseconds. */
+export async function openLive(signal: AbortSignal, every?: number) {
+  const response = await openFetch(
+    `${getServer()}/v1/live/stream${every ? `?every=${every}` : ''}`,
+    {
+      headers: { Cookie: await auth.getCookie() },
+      credentials: 'omit',
+      signal,
+    },
+  );
   if (!response.ok || !response.body) throw new Error(`The server answered ${response.status}`);
   return response.body;
 }
@@ -136,6 +139,12 @@ export async function getLive(): Promise<Live[]> {
     ...watch,
     ageSeconds: (Date.parse(now) - Date.parse(at)) / 1_000,
   }));
+}
+
+/** True if the watch got it. Somebody has to be listening to it. */
+export async function vibrate(strength: number): Promise<boolean> {
+  const { arrived } = await (await call('/v1/live/vibrate', 'POST', { strength })).json();
+  return arrived as boolean;
 }
 
 export async function getLabels(from: Date, to: Date): Promise<Label[]> {

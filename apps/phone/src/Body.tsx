@@ -1,11 +1,11 @@
 import type { LiveMessage } from '@bodystream/live';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, Linking, Modal, StyleSheet, View } from 'react-native';
+import { Dimensions, Modal, StyleSheet, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import type { WebView } from 'react-native-webview';
 import { getShape, type Live, saveShape, type Shape } from './api';
-import { getServer } from './auth';
 import type { LiveData } from './liveStream';
+import { ServerPage } from './ServerPage';
 import { trained, withSparky } from './sparky';
 import { color, FullScreen, Problem, TitleBar } from './ui';
 
@@ -108,8 +108,6 @@ function BodyPage({
   const shaped = useRef({ at: 0, changes: 0 });
   const [problem, setProblem] = useState('');
   const [free, setFree] = useState<Area[]>([]);
-  const home = `${getServer()}/body/`;
-  const origin = originOf(home);
 
   const say = useCallback((message: object) => {
     if (ready.current) page.current?.postMessage(JSON.stringify(message));
@@ -154,10 +152,7 @@ function BodyPage({
         say({ type: 'live', message: asMessage(watch), breathing: null });
   }, [live, on, say]);
 
-  const listen = async ({ nativeEvent }: WebViewMessageEvent) => {
-    // Android gives only the origin of the page here, and an old WebView its whole address.
-    if (originOf(nativeEvent.url) !== origin) return;
-    const said = JSON.parse(nativeEvent.data) as FromPage;
+  const hear = async (said: FromPage) => {
     if (said.type === 'open') return onOpen?.(said.edit ? 'edit' : 'look');
     if (said.type === 'free') return setFree(said.areas);
     try {
@@ -179,29 +174,15 @@ function BodyPage({
         </View>
       )}
       <View style={styles.whole}>
-        <WebView<object>
+        <ServerPage<FromPage>
           ref={page}
-          style={styles.page}
-          source={{ uri: home + query }}
-          originWhitelist={['*']}
-          setSupportMultipleWindows={false}
-          overScrollMode="never"
+          path="/body/"
+          query={query}
+          missing="This server is older than the app and has no body yet."
           // Android then never takes a finger away from it to scroll what is around it.
           nestedScrollEnabled={free.length > 0}
-          onShouldStartLoadWithRequest={({ url }) => {
-            if (url.startsWith(home)) return true;
-            void Linking.openURL(url).catch(() => undefined);
-            return false;
-          }}
-          onMessage={(event) => void listen(event)}
-          onError={() => setProblem("Can't reach the server")}
-          onHttpError={({ nativeEvent }) =>
-            setProblem(
-              nativeEvent.statusCode === 404
-                ? 'This server is older than the app and has no body yet.'
-                : `The server answered ${nativeEvent.statusCode}`,
-            )
-          }
+          onSaid={hear}
+          onProblem={setProblem}
         />
         {/* Beside the body, nothing of the page gets the finger, and so it scrolls. */}
         {free.map(([left, top, width, height]) => (
@@ -216,13 +197,6 @@ function BodyPage({
     </>
   );
 }
-
-/** Written like a browser writes it. */
-const originOf = (url: string) =>
-  /^https?:\/\/[^/]+/i
-    .exec(url)?.[0]
-    .toLowerCase()
-    .replace(/^(https:.*):443$|^(http:.*):80$/, '$1$2');
 
 function asMessage({ id, ageSeconds, values }: Live): LiveMessage {
   const at = Math.round(Date.now() - ageSeconds * 1_000);
@@ -246,5 +220,4 @@ const styles = StyleSheet.create({
   bar: { paddingHorizontal: 16, paddingVertical: 8 },
   whole: { flex: 1 },
   free: { position: 'absolute' },
-  page: { flex: 1, backgroundColor: 'transparent' },
 });

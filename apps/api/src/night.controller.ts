@@ -7,12 +7,12 @@ const page = new Page(
   {
     ...files('public/night', ['index.html', 'style.css', 'rem.json']),
     ...files('dist/browser/night', ['night.js', 'minutes.js', 'rem.js', 'player.js', 'plan.js']),
-    ...files('dist/browser/night', ['sound.js', 'watch.js', 'demo.js']),
+    ...files('dist/browser/night', ['sound.js', 'watch.js', 'app.js', 'demo.js']),
   },
   {},
 );
 
-/** The page for the night. It asks /v1 as the person who is signed in to this browser. */
+/** The page for the night. It asks the phone app that shows it, or /v1 with the browser's own login. */
 @Controller('night')
 export class NightPageController {
   @Get()

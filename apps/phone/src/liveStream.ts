@@ -9,13 +9,17 @@ const RETRY_MILLIS = 2_000;
 const SILENT_MILLIS = 12_000;
 
 /** Reads the open connection until it ends, and calls [take] for each message. */
-export async function readLive(take: (message: LiveMessage) => void, signal: AbortSignal) {
+export async function readLive(
+  take: (message: LiveMessage) => void,
+  signal: AbortSignal,
+  every?: number,
+) {
   const ended = new AbortController();
   const stop = () => ended.abort();
   signal.addEventListener('abort', stop);
   let silent = setTimeout(stop, SILENT_MILLIS);
   try {
-    const reader = (await openLive(ended.signal)).getReader();
+    const reader = (await openLive(ended.signal, every)).getReader();
     ended.signal.addEventListener('abort', () => void reader.cancel().catch(() => undefined));
     const decoder = new TextDecoder();
     let text = '';
@@ -37,6 +41,22 @@ export async function readLive(take: (message: LiveMessage) => void, signal: Abo
 }
 
 type Take = (message: LiveMessage) => void;
+
+/** Reads until it's told to stop, and connects again whenever the connection ends. */
+export async function keepReading(take: Take, signal: AbortSignal, every?: number) {
+  for (;;) {
+    // No connection is no news: the values just stop moving, and it tries again.
+    await readLive(take, signal, every).catch(() => undefined);
+    if (signal.aborted) return;
+    await new Promise<void>((done) => {
+      const timer = setTimeout(done, RETRY_MILLIS);
+      signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
+}
 
 export interface LiveData {
   /** The last samples of each watch, by its id. */
@@ -74,25 +94,14 @@ export function useLive(on: boolean): LiveData {
   useEffect(() => {
     if (!on) return;
     let open: AbortController | undefined;
-    const start = async () => {
-      const mine = (open = new AbortController());
-      for (;;) {
-        // No connection is no news: the values just stop moving, and it tries again.
-        await readLive(take, mine.signal).catch(() => undefined);
-        if (mine.signal.aborted) return;
-        await new Promise<void>((done) => {
-          const timer = setTimeout(done, RETRY_MILLIS);
-          mine.signal.addEventListener('abort', () => {
-            clearTimeout(timer);
-            done();
-          });
-        });
-      }
+    const start = () => {
+      open = new AbortController();
+      void keepReading(take, open.signal);
     };
-    void start();
+    start();
     const subscription = AppState.addEventListener('change', (state) => {
       open?.abort();
-      if (state === 'active') void start();
+      if (state === 'active') start();
     });
     return () => {
       open?.abort();

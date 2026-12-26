@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { Alert, AppState, Platform, Switch } from 'react-native';
+import { Alert, AppState, BackHandler, Platform, Switch } from 'react-native';
 import { phoneMotion } from '../modules/phone-motion';
 import { phoneUse } from '../modules/phone-use';
 import * as api from '../src/api';
@@ -71,7 +71,7 @@ const averages: api.Averages = {
   },
 };
 
-async function openTab(name: 'History' | 'Settings') {
+async function openTab(name: 'Night' | 'History' | 'Settings') {
   const user = userEvent.setup();
   await render(<Home email="me@example.com" />);
   await user.press(await screen.findByRole('tab', { name }));
@@ -109,6 +109,28 @@ beforeEach(() => {
   jest.mocked(tracking.forgetTracking).mockResolvedValue();
   jest.mocked(tracking.getTracking).mockResolvedValue(off);
   motion.state.mockReturnValue(noMotion);
+});
+
+test('hides everything else during a night, and the back button does not end it', async () => {
+  let back = () => false as boolean | null | undefined;
+  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+    back = handler;
+    return { remove: jest.fn() };
+  });
+  await openTab('Night');
+  const fromPage = (message: object) =>
+    act(async () =>
+      screen.getByTestId('page').props['onMessage']({
+        nativeEvent: { url: 'https://test', data: JSON.stringify(message) },
+      }),
+    );
+  await fromPage({ type: 'dark', on: true });
+  expect(screen.queryByRole('tab')).toBeNull();
+  await act(async () => void back());
+  expect(screen.getByTestId('page').props['source']).toEqual({ uri: 'https://test/night/' });
+  await fromPage({ type: 'dark', on: false });
+  await act(async () => void back());
+  expect(screen.getByRole('tab', { name: 'Now' })).toBeSelected();
 });
 
 test('shows what arrived, what is missing, and the watches that can still send', async () => {
