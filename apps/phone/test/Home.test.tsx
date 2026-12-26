@@ -112,11 +112,14 @@ beforeEach(() => {
 });
 
 test('hides everything else during a night, and the back button does not end it', async () => {
-  let back = () => false as boolean | null | undefined;
-  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
-    back = handler;
-    return { remove: jest.fn() };
-  });
+  const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+  const listeners = jest
+    .spyOn(BackHandler, 'addEventListener')
+    .mockImplementation((_event, handler) => {
+      handlers.push(handler);
+      return { remove: jest.fn() };
+    });
+  const back = () => act(async () => void handlers.at(-1)!({} as never));
   await openTab('Night');
   const fromPage = (message: object) =>
     act(async () =>
@@ -126,11 +129,12 @@ test('hides everything else during a night, and the back button does not end it'
     );
   await fromPage({ type: 'dark', on: true });
   expect(screen.queryByRole('tab')).toBeNull();
-  await act(async () => void back());
+  await back();
   expect(screen.getByTestId('page').props['source']).toEqual({ uri: 'https://test/night/' });
   await fromPage({ type: 'dark', on: false });
-  await act(async () => void back());
+  await back();
   expect(screen.getByRole('tab', { name: 'Now' })).toBeSelected();
+  listeners.mockRestore();
 });
 
 test('shows what arrived, what is missing, and the watches that can still send', async () => {

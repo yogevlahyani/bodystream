@@ -82,7 +82,9 @@ test('keeps the screen on during a night, and only then', async () => {
 });
 
 test('lets the person choose where a copy goes, and says when the server is too old', async () => {
-  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+  const share = jest
+    .spyOn(Share, 'share')
+    .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
   await render(<Night dark={false} onDark={onDark} />);
   await fromPage({ type: 'copy', text: '{}' });
   expect(share).toHaveBeenCalledWith({ message: '{}' });
