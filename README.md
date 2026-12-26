@@ -65,7 +65,7 @@ data: {"watch":"<id>","sentAt":1766673600500,"clock":-12.5,"streams":{"heart_rat
 
 ## Night
 
-`https://YOUR-SERVER/night/` is an experiment for the night: a guess from pulse and movement when you're probably in dream sleep (REM), and then a soft sound that pulses 40 times a second, or a vibration of the watch. `/night/?demo` shows it with made-up values, without a login.
+**Night** in the phone app is an experiment: a guess from pulse and movement when you're probably in dream sleep (REM), and then a soft sound that pulses 40 times a second, or a vibration of the watch. It is a page of the server, which also opens in a browser as `https://YOUR-SERVER/night/`. `/night/?demo` shows it with made-up values, without a login.
 
 **Whether 40 Hz does anything to dreams, nobody knows.** The sleeping brain follows such a sound ([Hayat et al., 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9276533/)). Electric stimulation at 40 Hz made dreams more lucid in [one study](https://www.nature.com/articles/nn.3719) and not in [another](https://www.sciencedirect.com/science/article/abs/pii/S1053810019305070). So the page is a test: each night gets the sound, the vibration or nothing, by chance, and you find out at the end which it was. It takes 20 nights of each, and even then finds only a big difference: lucid dreams on 6 nights of 10 instead of 1, or 3 points more vivid out of 10. The page compares what you wrote down in the mornings, and says how often luck alone makes such a difference.
 
@@ -81,7 +81,7 @@ They wore another watch, so how good it is on yours is not known.
 - **How loud:** 15 dB above what you just barely hear. Below that the brain hardly follows it ([Ross et al., 2000](https://scispace.com/pdf/a-high-precision-magnetoencephalographic-study-of-human-leibg2498j.pdf)). From about 35 dB in the room, sound starts to disturb sleep ([WHO](https://www.who.int/europe/publications/i/item/9789289041737)).
 - **Leave it out** if you have epilepsy or ever had a seizure, or if your ears ring. Trials of 40 Hz sound and light leave such people out, and [in one](https://www.medrxiv.org/content/10.1101/2023.03.23.23287637v1), 15% of the people with it got ringing ears and 22% headaches.
 - **Battery:** the watch sends live from two hours after you start, and the page stops at 25%.
-- **Your answers** stay in that browser. The server doesn't get them.
+- **Your answers** stay in the app or the browser where you wrote them. The server doesn't get them, and they go when you delete the app.
 
 `scripts/make-rem` trained the model (`apps/api/public/night/rem.json`) on [Walch, 2019](https://physionet.org/content/sleep-accel/1.0.0/), which is free under the [ODC Attribution License](https://physionet.org/content/sleep-accel/view-license/1.0.0/).
 

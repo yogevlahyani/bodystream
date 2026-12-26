@@ -112,6 +112,44 @@ test.skipIf(!chrome)(
       expect(JSON.parse(String(await browser.run(`JSON.stringify(${kept})`)))).toMatchObject([
         { check: true, kind: 'nothing', battery: [83, null], report: null },
       ]);
+
+      // Inside the phone app it asks the app, and not the server.
+      await browser.before(`
+        window.told = [];
+        window.ReactNativeWebView = {
+          postMessage: (text) => {
+            const said = JSON.parse(text);
+            window.told.push(said);
+            const answers = {
+              ask: { recording: true, battery: 90, charging: false },
+              vibrate: true,
+            };
+            if (said.type in answers)
+              window.postMessage(
+                JSON.stringify({ type: 'answer', id: said.id, value: answers[said.type] }), '*');
+          },
+        };
+      `);
+      const told = (type: string) => `window.told?.filter((said) => said.type === '${type}')`;
+      await browser.open(`${origin}/night/?app`);
+      await browser.until(`location.search === '?app' && ${told('ask')}?.length === 1`);
+      await browser.run(click('buzz'));
+      await browser.until(`${text('buzz-says')} === 'Your watch got it.'`);
+      expect(await browser.run(`JSON.stringify(${told('listen')}.map(({ on }) => on))`)).toBe(
+        '[true,false]',
+      );
+      await browser.run(click('copy'));
+      await browser.until(`JSON.parse(${told('copy')}[0].text).nights.length === 1`);
+      await browser.run(click('finish'));
+      await browser.run(`{
+        document.querySelector('[name=dream][value=no]').click();
+        document.querySelector('[name=noticed][value=no]').click();
+        document.querySelector('#report .main').click();
+      }`);
+      await browser.press('start');
+      await browser.until(`!${hidden('dark')} && ${told('dark')}.at(-1).on`);
+      await browser.run(click('wake'));
+      await browser.until(`!${hidden('morning')} && !${told('dark')}.at(-1).on`);
     } finally {
       clearInterval(sending);
       await browser.close();
@@ -127,7 +165,7 @@ test('serves the page for the night without a login', async () => {
     await app.http.get('/night').expect(301).expect('Location', '/night/');
     const page = await app.http.get('/night/').expect(200).expect('Content-Type', /html/);
     const base = /<base href="(\/night\/[0-9a-f]{16}\/)"/.exec(page.text)![1]!;
-    const names = ['night', 'minutes', 'rem', 'player', 'plan', 'sound', 'watch', 'demo'];
+    const names = ['night', 'minutes', 'rem', 'player', 'plan', 'sound', 'watch', 'app', 'demo'];
     for (const file of ['style.css', 'rem.json', ...names.map((name) => `${name}.js`)])
       await app.http.get(base + file).expect(200);
     await app.http.get(`${base}page.js`).expect(404);
