@@ -29,6 +29,8 @@ export interface Live {
   /** How long ago, by the server's clock. */
   ageSeconds: number;
   recording: boolean;
+  /** On its charger. It goes on by itself. */
+  paused?: boolean;
   problem: string | null;
   values: Record<string, number[]>;
 }

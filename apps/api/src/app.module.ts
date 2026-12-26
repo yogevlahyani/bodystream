@@ -15,6 +15,7 @@ import type { Env } from './env.js';
 import { LabelsController } from './labels.controller.js';
 import { LiveHub } from './live.js';
 import { Mcp } from './mcp.js';
+import { NightPageController } from './night.controller.js';
 import { S3Storage, STORAGE, type Storage } from './storage.js';
 import { WatchController } from './watch.controller.js';
 
@@ -48,6 +49,7 @@ export class AppModule {
         WatchController,
         BodyController,
         BodyPageController,
+        NightPageController,
         ConnectController,
         ConnectionsController,
       ],

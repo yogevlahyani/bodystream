@@ -21,6 +21,9 @@ const PULL = 4_096;
 const DEGREES = 180 / Math.PI;
 const size = (values: number[]) => Math.hypot(...values);
 
+/** 1 is a good reading. Without one the watch says 0, or a number that means nothing. */
+const pulse = ([bpm, status]: number[] = []) => (status === 1 && bpm) || null;
+
 const force: Read = ([, x, y, z]) => Math.hypot(x ?? 0, y ?? 0, z ?? 0) / PULL;
 
 /** How much the last seconds spread, like the server does it for a minute. */
@@ -42,7 +45,7 @@ export const METRICS: Metric[] = [
     label: 'Heart rate',
     unit: 'bpm',
     digits: 0,
-    live: ({ heart_rate }) => heart_rate?.[0] || null,
+    live: ({ heart_rate }) => pulse(heart_rate),
   },
   {
     name: 'movement',

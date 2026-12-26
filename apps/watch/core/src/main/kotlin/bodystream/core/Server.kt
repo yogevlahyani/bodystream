@@ -14,8 +14,11 @@ class Registration(val deviceId: String, val token: String)
 
 class PairingCode(val userCode: String, val deviceCode: String, val intervalMillis: Long, val expiresAt: Long)
 
-/** What the server says back: whether someone has the phone app open, and the names to offer for labels. */
-class ReportAnswer(val watched: Boolean, val labelNames: List<String>)
+/**
+ * What the server says back: whether someone has the phone app open, how often they want new samples,
+ * and the names to offer for labels.
+ */
+class ReportAnswer(val watched: Boolean, val everyMillis: Long, val labelNames: List<String>)
 
 enum class UploadResult { STORED, REFUSED, UNPAIRED }
 
@@ -95,9 +98,12 @@ class Server(private val baseUrl: String) {
         values: Map<String, List<Number>>,
         labels: List<Label>,
         waitSeconds: Int = 0,
+        /** On the charger. It goes on by itself. */
+        paused: Boolean = false,
     ): ReportAnswer? {
         val json = JSONObject()
             .put("recording", recording)
+            .put("paused", paused)
             .put("problem", problem?.take(300) ?: JSONObject.NULL)
             .put("values", JSONObject(values.mapValues { (_, sample) -> JSONArray(sample.map(::plain)) }))
             .put("labels", JSONArray(labels.map(::json)))
@@ -107,13 +113,20 @@ class Server(private val baseUrl: String) {
         }
         if (answer.status == 401) return null
         if (!answer.ok) throw IOException("The server answered ${answer.status}")
-        val names = answer.json().getJSONArray("names")
-        return ReportAnswer(answer.json().getBoolean("watched"), List(names.length(), names::getString))
+        val told = answer.json()
+        val names = told.getJSONArray("names")
+        // An older server doesn't say how often.
+        val every = told.optLong("every", FAST_MILLIS).coerceIn(FAST_MILLIS, SLOW_MILLIS)
+        return ReportAnswer(told.getBoolean("watched"), every, List(names.length(), names::getString))
     }
 
-    /** The samples of the last moment, from [LiveSamples.take]. Losing some only costs the live view. */
-    fun live(registration: Registration, streams: Map<String, List<List<Number>>>, clock: ServerClock) {
+    /**
+     * The samples of the last moment, from [LiveSamples.take]. Losing some only costs the live view.
+     * Returns how strong the watch should vibrate now, from 1 to 255, or null.
+     */
+    fun live(registration: Registration, streams: Map<String, List<List<Number>>>, clock: ServerClock): Int? {
         val json = JSONObject()
+            .put("vibrates", true)
             .put("sentAt", System.currentTimeMillis())
             .put("clock", clock.ahead ?: JSONObject.NULL)
             .put("streams", JSONObject(streams.mapValues { (_, samples) -> JSONArray(samples.map(::sample)) }))
@@ -124,7 +137,9 @@ class Server(private val baseUrl: String) {
         }
         if (!answer.ok) throw IOException("The server answered ${answer.status}")
         val took = (System.nanoTime() - started) / 1_000_000
-        clock.answered(answer.json().getLong("now"), took, System.currentTimeMillis())
+        val told = answer.json()
+        clock.answered(told.getLong("now"), took, System.currentTimeMillis())
+        return told.optInt("vibrate").takeIf { it in 1..255 }
     }
 
     private fun sample(values: List<Number>) =
@@ -180,8 +195,12 @@ class Server(private val baseUrl: String) {
 
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
 
-    private companion object {
-        const val CLIENT_ID = "watch"
+    companion object {
+        private const val CLIENT_ID = "watch"
+
+        /** The limits for how often to send live samples. */
+        const val FAST_MILLIS = 250L
+        const val SLOW_MILLIS = 5_000L
     }
 }
 

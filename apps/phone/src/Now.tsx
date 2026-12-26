@@ -13,7 +13,7 @@ import { Card, Heading, LiveMark, Notice, Quiet, Side, Tile, Tiles } from './ui'
 const LIVE_SECONDS = 8;
 
 const isLive = (live: Live | undefined) =>
-  live !== undefined && live.recording && live.ageSeconds < LIVE_SECONDS;
+  live !== undefined && live.recording && !live.paused && live.ageSeconds < LIVE_SECONDS;
 const isFresh = (samples: Samples | undefined) =>
   samples !== undefined && Date.now() - samples.updatedAt < LIVE_SECONDS * 1_000;
 
@@ -135,6 +135,7 @@ function WatchCard({
 }) {
   const state = () => {
     if (!live?.recording || live.ageSeconds > 300) return ago(device.lastSeenAt);
+    if (live.paused) return 'Paused while it charges. It goes on when you take it off the charger.';
     return isLive(live) ? 'Recording' : 'Recording. Live values start within a minute.';
   };
   return (

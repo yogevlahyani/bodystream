@@ -7,8 +7,11 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
 
-/** Records what the watch itself does: battery, charging, screen and power saving. */
-class WatchState(private val context: Context) {
+/**
+ * Records what the watch itself does: battery, charging, screen and power saving. Says when it goes on
+ * the charger and off it.
+ */
+class WatchState(private val context: Context, private val onCharging: (Boolean) -> Unit) {
     private val power = context.getSystemService(PowerManager::class.java)
     private var sink: Sink? = null
     private var battery: Intent? = null
@@ -24,7 +27,18 @@ class WatchState(private val context: Context) {
                 else -> power.isInteractive
             }
             record(screen)
+            charging?.let(onCharging)
         }
+    }
+
+    /** Null until the battery has answered. */
+    private val charging get() = battery?.let { it.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 }
+
+    /** Asks the battery, in case the news of a change got lost. */
+    fun check() {
+        battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: battery
+        record(power.isInteractive)
+        charging?.let(onCharging)
     }
 
     private fun record(screenOn: Boolean) {
@@ -33,7 +47,7 @@ class WatchState(private val context: Context) {
         val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val now = listOf<Number>(
             level * 100 / scale,
-            if (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) 1 else 0,
+            if (charging == true) 1 else 0,
             if (screenOn) 1 else 0,
             if (power.isPowerSaveMode) 1 else 0,
             battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f,

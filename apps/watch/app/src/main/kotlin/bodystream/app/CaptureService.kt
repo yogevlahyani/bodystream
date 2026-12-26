@@ -14,6 +14,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.util.Log
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -24,7 +27,10 @@ import bodystream.core.Server
 import bodystream.core.ServerClock
 import bodystream.core.Stream
 
-/** Records all day. A foreground service, so that Android keeps it alive with the screen off. */
+/**
+ * Records all day. A foreground service, so that Android keeps it alive with the screen off. On the
+ * charger it goes on running and only lets go of the sensors, as they would measure the charger.
+ */
 class CaptureService : Service(), Sink {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var settings: Settings
@@ -45,9 +51,19 @@ class CaptureService : Service(), Sink {
     private var watched = false
     private var seenAt = 0L
 
+    /** How often whoever looks wants new samples. */
+    private var everyMillis = Server.FAST_MILLIS
+    private val reportMillis
+        get() = when {
+            !watched -> UNWATCHED_MILLIS
+            everyMillis > WATCHED_MILLIS -> SLOWLY_WATCHED_MILLIS
+            else -> WATCHED_MILLIS
+        }
+
     private val live = LiveSamples()
     private val clock = ServerClock()
     private var sending = false
+    private var sensing = false
 
     /** Samples since the start, and the newest one, per stream. */
     val counts = ConcurrentHashMap<String, Int>()
@@ -59,6 +75,15 @@ class CaptureService : Service(), Sink {
     var bpm: Int? = null
         private set
 
+    /** How often somebody made the watch vibrate. */
+    @Volatile
+    var vibrated = 0
+        private set
+
+    /** On the charger. The sensors rest, and start again by themselves. Null until the battery answered. */
+    var paused: Boolean? = null
+        private set
+
     var finishing = false
         private set
 
@@ -68,7 +93,7 @@ class CaptureService : Service(), Sink {
         recorder = Recorder(spool(this))
         body = bodySensors(this)
         motion = MotionSensors(this, handler)
-        watch = WatchState(this)
+        watch = WatchState(this, ::setPaused)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -86,9 +111,9 @@ class CaptureService : Service(), Sink {
             running = this
             startedAt = System.currentTimeMillis()
             settings.sensorProblem = null
-            body.start(this)
-            motion.start(this)
+            // Starts the sensors too, unless the watch is on its charger.
             watch.start(this)
+            watch.check()
             liveLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bodystream:live")
                 .apply { setReferenceCounted(false) }
@@ -99,12 +124,45 @@ class CaptureService : Service(), Sink {
         return START_STICKY
     }
 
+    private fun setPaused(charging: Boolean) {
+        if (paused == charging || finishing || running !== this) return
+        paused = charging
+        handler.removeCallbacks(rest)
+        if (!charging && !sensing) {
+            sensing = true
+            body.start(this)
+            motion.start(this)
+        } else if (charging && sensing) {
+            // What the sensors still hold is from before the charger.
+            body.flush()
+            motion.flush()
+            handler.postDelayed(rest, FLUSH_MILLIS)
+        }
+        updateWakeLock()
+        handler.post { reportNow() }
+    }
+
+    private val rest = Runnable {
+        stopSensors()
+        store { recorder.write() }
+    }
+
+    private fun stopSensors() {
+        sensing = false
+        body.stop()
+        motion.stop()
+        bpm = null
+        // Otherwise the phone goes on showing them as if they were new.
+        newest.keys.retainAll(setOf(Streams.watch.name))
+        settings.sensorProblem = null
+    }
+
     fun updateWakeLock() {
-        if (settings.stayAwake && wakeLock == null) {
+        if (settings.stayAwake && paused != true && wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bodystream:capture")
                 .also { @Suppress("WakelockTimeout") it.acquire() }
-        } else if (!settings.stayAwake) {
+        } else if (!settings.stayAwake || paused == true) {
             wakeLock?.release()
             wakeLock = null
         }
@@ -113,8 +171,8 @@ class CaptureService : Service(), Sink {
     override fun add(stream: Stream, time: Long, vararg values: Number) {
         counts.merge(stream.name, 1, Int::plus)
         newest[stream.name] = values.asList()
-        // Samsung gives 0 while it has no reading.
-        if (stream === Streams.heartRate) bpm = values[0].toInt().takeIf { it > 0 }
+        // 1 is a good reading. Without one Samsung gives 0, or a number that means nothing.
+        if (stream === Streams.heartRate) bpm = values[0].toInt().takeIf { it > 0 && values[1].toInt() == 1 }
         recorder.add(stream, time, *values)
         live.add(stream, time, values)
     }
@@ -127,14 +185,16 @@ class CaptureService : Service(), Sink {
 
     private val reports = object : Runnable {
         override fun run() {
+            watch.check()
+            // Without sensors nobody else asks for it.
+            if (paused == true) store { recorder.writeIfDue() }
             reportIfDue()
-            handler.postDelayed(this, if (watched) WATCHED_MILLIS else UNWATCHED_MILLIS)
+            handler.postDelayed(this, reportMillis)
         }
     }
 
     private fun reportIfDue() {
-        val wait = if (watched) WATCHED_MILLIS else UNWATCHED_MILLIS
-        if (SystemClock.elapsedRealtime() - reportedAt < wait - 100) return
+        if (SystemClock.elapsedRealtime() - reportedAt < reportMillis - 100) return
         if (watched) reportNow() else waitForLook()
     }
 
@@ -163,31 +223,36 @@ class CaptureService : Service(), Sink {
             handler.post {
                 waiting = false
                 when {
-                    seen == true -> setWatched(seen)
+                    seen != null && seen > 0 -> setWatched(seen)
                     // It did wait, so ask again. Without a network, or with an older server, once a minute.
-                    seen == false && !watched && SystemClock.elapsedRealtime() - askedAt > UNWATCHED_MILLIS -> waitForLook()
+                    seen == 0L && !watched && SystemClock.elapsedRealtime() - askedAt > UNWATCHED_MILLIS -> waitForLook()
                 }
             }
         }
     }
 
-    /** Null means that the server couldn't be reached. */
-    private fun tryReport(waitSeconds: Int): Boolean? = try {
+    /** How often somebody wants samples, or 0 if nobody looks. Null if the server couldn't be reached. */
+    private fun tryReport(waitSeconds: Int): Long? = try {
         val seen = report(this, waitSeconds)
         // Here already, before the processor can go back to sleep.
-        if (seen) liveLock?.acquire(LOST_MILLIS)
+        if (seen > 0) liveLock?.acquire(LOST_MILLIS)
         seen
     } catch (e: IOException) {
         Log.w(TAG, "Can't report", e)
         null
     }
 
-    private fun setWatched(seen: Boolean?) {
+    private fun setWatched(seen: Long?) {
         if (running !== this) return
         val time = SystemClock.elapsedRealtime()
-        if (seen == true) seenAt = time
+        if (seen != null && seen > 0) {
+            seenAt = time
+            everyMillis = seen
+        }
         // One lost question doesn't end the live view.
-        val now = seen ?: (watched && time - seenAt < LOST_MILLIS)
+        val now = seen?.let { it > 0 } ?: (watched && time - seenAt < LOST_MILLIS)
+        // Nobody looks, so hold a question open. Otherwise the next one is a minute away, and so is a live view.
+        if (!now && seen == 0L) waitForLook()
         if (now == watched) return
         watched = now
         handler.removeCallbacks(reports)
@@ -199,18 +264,19 @@ class CaptureService : Service(), Sink {
             cut { UploadWorker.runNow(this) }
         } else {
             live.stop()
-            if (seen == false) waitForLook()
         }
         handler.post(reports)
     }
 
-    /** Several times a second while somebody looks. Otherwise the sensors hold samples back to save battery. */
+    /** Several times a second while somebody looks, or as seldom as they want. Otherwise the sensors hold samples back to save battery. */
     private val liveTick = object : Runnable {
         override fun run() {
             body.flush()
             motion.flush()
             sendLive()
-            handler.postDelayed(this, LIVE_MILLIS)
+            // What the sensors hand over now would otherwise wait for the next turn.
+            if (everyMillis > FLUSH_MILLIS) handler.postDelayed(::sendLive, 1_000)
+            handler.postDelayed(this, everyMillis)
         }
     }
 
@@ -223,12 +289,25 @@ class CaptureService : Service(), Sink {
         sending = true
         network.execute {
             try {
-                Server(BuildConfig.SERVER_URL).live(registration, samples, clock)
+                Server(BuildConfig.SERVER_URL).live(registration, samples, clock)?.let(::vibrate)
             } catch (e: IOException) {
                 Log.w(TAG, "Can't send live samples", e)
             }
             handler.post { sending = false }
         }
+    }
+
+    /** Three soft pulses, for whoever asked the server for them. */
+    private fun vibrate(strength: Int) {
+        val pulses = VibrationEffect.createWaveform(
+            longArrayOf(0, 250, 350, 250, 350, 250),
+            intArrayOf(0, strength, 0, strength, 0, strength),
+            -1,
+        )
+        // As an alarm, because the night, with the screen off, is when this is wanted.
+        val alarm = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+        getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(pulses, alarm)
+        vibrated++
     }
 
     override fun problem(message: String?) {
@@ -246,6 +325,7 @@ class CaptureService : Service(), Sink {
 
     /** Calls [done] after 30 seconds with the number of samples that came in. */
     fun measure(measurement: Measurement, done: (Int) -> Unit): Boolean {
+        if (paused == true) return false
         val before = counts[measurement.stream.name] ?: 0
         if (!body.startMeasurement(measurement)) return false
         handler.postDelayed({
@@ -315,9 +395,9 @@ class CaptureService : Service(), Sink {
         private const val FLUSH_MILLIS = 3_000L
 
         private const val WATCHED_MILLIS = 3_000L
+        private const val SLOWLY_WATCHED_MILLIS = 8_000L
         private const val UNWATCHED_MILLIS = 60_000L
         private const val WAIT_SECONDS = 240
-        private const val LIVE_MILLIS = 250L
         private const val LOST_MILLIS = 15_000L
 
         /** The service while it records. */

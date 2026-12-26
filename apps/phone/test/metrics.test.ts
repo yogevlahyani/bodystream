@@ -31,6 +31,8 @@ test('a live value wins, and one that makes no sense is not shown', () => {
     detail: 'Around 00:00',
     live: false,
   });
+  // On the charger the watch says some number, and that it is no good.
+  expect(read({ heart_rate: [84, -3] })).toMatchObject({ value: '70 bpm', live: false });
   expect(read({ breathing: [13.6] }, 'breathing_rate')).toMatchObject({
     value: '14 a minute',
     live: true,

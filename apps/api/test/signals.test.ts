@@ -32,6 +32,11 @@ test('a missing sensor stays missing', () => {
   });
 });
 
+test('a pulse counts only if the watch calls it good', () => {
+  expect(read({ heart_rate: [[NOW, 61, 1]] }).values.bpm).toBe(61);
+  expect(read({ heart_rate: [[NOW, 84, -3]] }).values.bpm).toBeNull();
+});
+
 test("reads the forearm's tilt from the pull of the earth", () => {
   const hanging = every(40, 30, () => [-G, 0, 0]);
   expect(read({ accelerometer: hanging }).values).toMatchObject({ forearm: -90, movement: 0 });

@@ -200,6 +200,7 @@ export class Mcp {
         name,
         lastReport: liveAt && at(liveAt),
         recording: live?.recording ?? null,
+        ...(live?.paused && { pausedWhileCharging: true }),
         problem: live?.problem ?? null,
       })),
       metrics: Object.fromEntries(

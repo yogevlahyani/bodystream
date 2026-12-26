@@ -150,7 +150,7 @@ function BodyPage({
   useEffect(() => {
     if (!on || Date.now() - heardAt.current < QUIET_MILLIS) return;
     for (const watch of live)
-      if (watch.recording && watch.ageSeconds < QUIET_MILLIS / 1_000)
+      if (watch.recording && !watch.paused && watch.ageSeconds < QUIET_MILLIS / 1_000)
         say({ type: 'live', message: asMessage(watch), breathing: null });
   }, [live, on, say]);
 

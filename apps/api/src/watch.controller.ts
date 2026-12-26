@@ -15,12 +15,14 @@ import { z } from 'zod';
 import { DB, type Db } from './db.js';
 import { type Caller, DeviceGuard, UserGuard, Who } from './guards.js';
 import { labelBody } from './labels.controller.js';
-import { LiveHub, type LiveMessage, liveSamples } from './live.js';
+import { FAST_MILLIS, LiveHub, type LiveMessage, liveSamples } from './live.js';
 import { device, label } from './schema.js';
 import { ZodPipe } from './zod.pipe.js';
 
 const report = z.object({
   recording: z.boolean(),
+  /** On the charger, and it goes on by itself. An older watch app doesn't say it. */
+  paused: z.boolean().optional(),
   problem: z.string().max(300).nullable(),
   values: z
     .record(z.string().max(32), z.array(z.number()).max(32))
@@ -32,6 +34,13 @@ const reportQuery = z.object({
   /** Seconds to hold the answer back while nobody looks, so that the watch hears it at once. */
   wait: z.coerce.number().int().min(0).max(300).default(0),
 });
+
+const streamQuery = z.object({
+  /** Milliseconds between two pieces. Seldom saves the watch's battery. */
+  every: z.coerce.number().int().min(FAST_MILLIS).max(5_000).default(FAST_MILLIS),
+});
+
+const vibration = z.object({ strength: z.int().min(1).max(255) });
 
 /** How long after the phone last asked the watch keeps reporting every few seconds. */
 const WATCHED_SECONDS = 10;
@@ -92,6 +101,7 @@ export class WatchController {
       .limit(NAMES);
     return {
       watched,
+      ...(watched && { every: this.hub.pace(userId) }),
       names: names.map(({ name }) => name),
     };
   }
@@ -102,16 +112,32 @@ export class WatchController {
   @UseGuards(DeviceGuard)
   samples(
     @Who() { userId, deviceId }: Caller,
-    @Body(new ZodPipe(liveSamples)) samples: z.infer<typeof liveSamples>,
+    @Body(new ZodPipe(liveSamples)) { vibrates, ...samples }: z.infer<typeof liveSamples>,
   ) {
     this.hub.send(userId, { watch: deviceId!, ...samples });
-    return { now: Date.now() };
+    const vibrate = vibrates ? this.hub.takeVibration(userId) : null;
+    return { now: Date.now(), ...(vibrate !== null && { vibrate }) };
+  }
+
+  /** Makes the watch vibrate, if it is sending live samples. Waits until it has heard. */
+  @Post('live/vibrate')
+  @HttpCode(200)
+  @UseGuards(UserGuard)
+  async vibrate(
+    @Who() { userId }: Caller,
+    @Body(new ZodPipe(vibration)) { strength }: z.infer<typeof vibration>,
+  ) {
+    return { arrived: await this.hub.vibrate(userId, strength) };
   }
 
   /** For the phone: stays open and brings every sample the moment it arrives. */
   @Get('live/stream')
   @UseGuards(UserGuard)
-  stream(@Who() { userId }: Caller, @Res() response: Response) {
+  stream(
+    @Who() { userId }: Caller,
+    @Query(new ZodPipe(streamQuery)) { every }: z.infer<typeof streamQuery>,
+    @Res() response: Response,
+  ) {
     response.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -125,7 +151,7 @@ export class WatchController {
       response.write(':\n\n');
       this.look(userId).catch(() => response.end());
     };
-    const stop = this.hub.listen(userId, pass, () => response.end());
+    const stop = this.hub.listen(userId, every, pass, () => response.end());
     const beats = setInterval(beat, BEAT_MILLIS);
     const end = setTimeout(() => response.end(), STREAM_MILLIS);
     response.on('close', () => {

@@ -59,7 +59,9 @@ export class Reader {
     now: number,
   ): { signals: Signals; values: Values; wave: (number | null)[] } {
     const newest = samples.newest(now);
-    const bpm = newest['heart_rate']?.[0] || null;
+    const [pulse, status] = newest['heart_rate'] ?? [];
+    // 1 is a good reading. On the charger, for example, the watch still says some number.
+    const bpm = (status === 1 && pulse) || null;
     const skin = newest['skin_temperature']?.[0] || null;
     const light = newest['light']?.[0] ?? null;
 
