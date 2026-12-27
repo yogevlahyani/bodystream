@@ -23,3 +23,6 @@ local.properties
 
 # Samsung's licence covers this file, so each developer downloads it themselves.
 apps/watch/app/libs/*.aar
+
+# Python
+__pycache__/

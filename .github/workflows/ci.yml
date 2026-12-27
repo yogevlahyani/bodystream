@@ -68,6 +68,17 @@ jobs:
           name: watch-demo-apk
           path: apps/watch/app/build/outputs/apk/demo/debug/*.apk
 
+  normwear:
+    name: NormWear job
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t normwear apps/normwear
+      - run: |
+          docker run --rm -u 0 -v "$PWD:/repo:ro" -w /repo/apps/normwear -e PYTHONDONTWRITEBYTECODE=1 normwear \
+            sh -c 'pip install -q pytest==9.1.1 && python -m pytest -q -p no:cacheprovider'
+
   end-to-end:
     name: Watch and phone code against the real server
     runs-on: ubuntu-latest

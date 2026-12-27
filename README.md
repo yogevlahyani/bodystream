@@ -13,6 +13,7 @@ phone ── account, pairing, what arrived ────────────
 | `apps/api`           | The server                                                            | NestJS, better-auth, Drizzle, Postgres, S3                                                   |
 | `apps/phone`         | Account, pairing, overview, delete                                    | React Native (Expo)                                                                          |
 | `apps/watch`         | Records and uploads. The phone app uses its `core` too                | Kotlin. Samsung's sensor SDK is a native Android library, so React Native can't do this part |
+| `apps/normwear`      | Turns each day into numbers for training a model. Optional            | Python, PyTorch                                                                              |
 | `packages/blocks`    | The file format, read and checked                                     | TypeScript                                                                                   |
 | `packages/live`      | Plays live samples smoothly, in the phone app and in the browser      | TypeScript                                                                                   |
 | `packages/breathing` | Works out the breathing rate, on the server and live in the phone app | TypeScript                                                                                   |
@@ -352,6 +353,42 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
 
 A connected app can save labels too, and they come out here with the rest. `Cough` has `No cough` as its opposite: someone was asked about that time and said no. Take only those as examples without it, because time without a label is time that nobody said anything about. `place` (words, like `chest`) and `strength` (1 to 10) are there if the person said them, and otherwise `null`.
 
+### NormWear, for training on your labels
+
+`apps/normwear` is a job that runs once a day. It shows your raw light signal and movement to [NormWear](https://github.com/Mobile-Sensing-and-UbiComp-Laboratory/NormWear), a model that other people trained on body signals, and keeps what comes out: a list of numbers for each minute that says what the signals looked like. By themselves they mean nothing: a small classifier has to learn from your labels what they stand for.
+
+- **One look a minute,** 15.6 seconds long. Minutes off the wrist, on the charger or with a gap are left out: it needs a good pulse reading no more than 2 minutes away.
+- **What it writes:** `USER/normwear/2026-03-01.npz` in the bucket, one for each day in UTC. Deleting the account deletes them too.
+- **It catches up:** each run does all days that are over and have no result, or got more data since. To make a day again, delete its file.
+- **It only reads** the database, and never touches the recordings.
+
+| In the file       | What                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `t`               | When each look starts, in Unix milliseconds, by the same clock as the samples and your labels                    |
+| `numbers`         | 768 for each look and channel                                                                                    |
+| `average`, `size` | The average and the strength of each channel in raw units, which NormWear doesn't see: how the arm lay and moved |
+| `channels`        | `ppg` (the green light), then `x`, `y` and `z` of the accelerometer                                              |
+
+**Is it worth it?** A little, so far. Telling 8 everyday activities apart (sitting, stairs, table soccer, cycling, driving, lunch, walking, working) in people it never saw, with the signals thinned out to what this watch records:
+
+| F1, averaged over the activities, higher is better | All labels | 10 labels each |
+| -------------------------------------------------- | ---------- | -------------- |
+| NormWear's numbers, with `average` and `size`      | 0.74       | 0.55           |
+| Simple statistics of the same 15.6 seconds         | 0.69       | 0.53           |
+| Both                                               | 0.76       | 0.58           |
+
+That is one look a minute of 15 people ([PPG-DaLiA](https://archive.ics.uci.edu/dataset/495/ppg+dalia)), three left out at a time, with ridge regression. They wore another watch. A random forest on the simple statistics got 0.73 with all labels. So always compare with simple statistics, too.
+
+To get the numbers of a label, take those with `t` between its start and end:
+
+```python
+day = np.load("2026-03-01.npz")
+during = (day["t"] >= start) & (day["t"] < end)  # as in the loop above
+x = np.concatenate([day["numbers"][during].reshape(during.sum(), -1), day["average"][during], day["size"][during]], 1)
+```
+
+**On Railway:** add a second service from this repo to the same project, with the root directory `apps/normwear`, the cron schedule `30 1 * * *`, the restart policy **Never**, and `DATABASE_URL` and the `S3_…` variables of the server.
+
 `GET /v1/activity` gives phone use, places and notes, oldest first, up to 5,000 at a time. It takes `kind` (`app`, `screen`, `place` or `note`), `from` and `to`.
 
 ## How it keeps data safe
@@ -368,4 +405,4 @@ A connected app can save labels too, and they come out here with the rest. `Coug
 
 ## License
 
-[MIT](LICENSE), except the 3D models: the body is from MakeHuman (CC0) and the organs are from HuBMAP ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Credits](apps/api/public/body/CREDITS.md). Samsung's SDK is not part of this repo and has its own terms. This project has no connection to Samsung.
+[MIT](LICENSE), except the 3D models: the body is from MakeHuman (CC0) and the organs are from HuBMAP ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Credits](apps/api/public/body/CREDITS.md). NormWear's weights, which the job downloads when it is built, are under [Apache 2.0](https://github.com/Mobile-Sensing-and-UbiComp-Laboratory/NormWear/blob/main/LICENSE). Samsung's SDK is not part of this repo and has its own terms. This project has no connection to Samsung.
