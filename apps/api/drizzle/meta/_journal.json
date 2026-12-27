@@ -50,6 +50,13 @@
       "when": 1798234521690,
       "tag": "0006_body_crown",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798339576294,
+      "tag": "0007_app_labels",
+      "breakpoints": true
     }
   ]
 }

@@ -25,7 +25,7 @@ test.skipIf(!chrome)(
         response_type: 'code',
         client_id: client.client_id,
         redirect_uri: `${origin}/health`,
-        scope: 'data:read offline_access',
+        scope: 'data:read labels:write offline_access',
         state: 'back',
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
         code_challenge_method: 'S256',
@@ -50,7 +50,8 @@ test.skipIf(!chrome)(
         `location.pathname === '/connect/allow' && !document.getElementById('allow').disabled`,
       );
       const text = await browser.run('document.body.innerText');
-      expect(text).toContain('Test app (claude.ai) wants to read your data');
+      expect(text).toContain('Test app (claude.ai) wants to read your data and save labels');
+      expect(text).toContain("It can't change or delete anything else");
       expect(text).toContain('browser@example.com');
       expect(text).toContain(`localhost:${port}`);
       await browser.run(`document.getElementById('allow').click()`);
@@ -59,6 +60,9 @@ test.skipIf(!chrome)(
 
       await browser.open(`${origin}/connect`);
       await browser.until(`document.querySelector('#connections li') !== null`);
+      expect(await browser.run(`document.querySelector('#connections li').textContent`)).toContain(
+        'also saves labels',
+      );
       await browser.run(`document.querySelector('#connections li button').click()`);
       await browser.until(`document.querySelector('#connections ul').textContent === 'None.'`);
     } finally {

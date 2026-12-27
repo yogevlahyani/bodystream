@@ -17,6 +17,7 @@ import {
   dayOf,
   daysAgo,
   labelTime,
+  labelTitle,
   type Line,
   megabytes,
   messageOf,
@@ -255,7 +256,7 @@ function Past({
             <Row
               key={each.label?.id ?? each.note!.startsAt}
               dot={color[each.kind]}
-              label={each.name ?? 'No name yet'}
+              label={each.label ? labelTitle(each.label) : each.name!}
               value={
                 each.label
                   ? `${days === 1 ? '' : `${weekday(each.from)} `}${labelTime(each.label)}`

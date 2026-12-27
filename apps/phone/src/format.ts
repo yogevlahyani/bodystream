@@ -91,6 +91,10 @@ const LONGEST = 12 * 3_600_000;
 export const isRunning = ({ startsAt, endsAt }: Label, now = Date.now()) =>
   endsAt === null && now - Date.parse(startsAt) < LONGEST;
 
+/** The name with what a connected app saved about it, like "Cough, chest, 3 of 10". */
+export const labelTitle = ({ name, place, strength }: Label) =>
+  [name ?? 'No name yet', place, strength && `${strength} of 10`].filter(Boolean).join(', ');
+
 export function labelTime(label: Label) {
   const from = clock(label.startsAt);
   if (label.endsAt) {
