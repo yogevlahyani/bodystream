@@ -373,7 +373,7 @@ A connected app can save labels too, and they come out here with the rest. `Coug
 
 | F1, averaged over the activities, higher is better | All labels | 10 labels each |
 | -------------------------------------------------- | ---------- | -------------- |
-| NormWear's numbers, with `average` and `size`      | 0.74       | 0.55           |
+| NormWear's numbers, with `average` and `size`      | 0.75       | 0.56           |
 | Simple statistics of the same 15.6 seconds         | 0.69       | 0.53           |
 | Both                                               | 0.76       | 0.58           |
 
@@ -384,10 +384,11 @@ To get the numbers of a label, take those with `t` between its start and end:
 ```python
 day = np.load("2026-03-01.npz")
 during = (day["t"] >= start) & (day["t"] < end)  # as in the loop above
-x = np.concatenate([day["numbers"][during].reshape(during.sum(), -1), day["average"][during], day["size"][during]], 1)
+numbers, average, size = (day[name][during] for name in ("numbers", "average", "size"))
+x = np.concatenate([numbers.reshape(len(numbers), -1), average, np.log(np.maximum(size, 1e-6))], 1)
 ```
 
-**On Railway:** add a second service from this repo to the same project, with the root directory `apps/normwear`, the cron schedule `30 1 * * *`, the restart policy **Never**, and `DATABASE_URL` and the `S3_…` variables of the server.
+**On Railway:** add a second service from this repo to the same project, with the root directory `apps/normwear`, the cron schedule `30 1 * * *`, the restart policy **Never**, and `DATABASE_URL` and the `S3_…` variables of the server. A day with 18 hours on the wrist took it 42 minutes with 4 processors and 1.1 GB of memory, which costs about 6 cents, and 6 MB in the bucket.
 
 `GET /v1/activity` gives phone use, places and notes, oldest first, up to 5,000 at a time. It takes `kind` (`app`, `screen`, `place` or `note`), `from` and `to`.
 
