@@ -10,6 +10,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -258,7 +259,7 @@ export const oauthAccessToken = pgTable(
   ],
 );
 
-/** That a person lets an app read their data. Deleting the row ends it at once. */
+/** What a person lets an app do. Deleting the row ends it at once. */
 export const oauthConsent = pgTable(
   'oauth_consent',
   {
@@ -370,6 +371,11 @@ export const label = pgTable(
     startsAt: time('starts_at').notNull(),
     /** Null while it runs, or when nobody pressed the end. */
     endsAt: time('ends_at'),
+    /** Where on the body, and how strong from 1 to 10, if an app asked. */
+    place: text('place'),
+    strength: smallint('strength'),
+    /** The client id of the app that saved it for the person. Null if it's the person's own. */
+    app: text('app'),
     /** Kept as an empty row, so that the watch can't bring it back with a late end. */
     deleted: boolean('deleted').notNull().default(false),
   },

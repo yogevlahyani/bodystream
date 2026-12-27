@@ -1,5 +1,5 @@
 import { Controller, Get, Header } from '@nestjs/common';
-import { MAX_PASSWORD, MIN_PASSWORD } from './auth.js';
+import { MAX_PASSWORD, MIN_PASSWORD, WRITE } from './auth.js';
 
 /**
  * The pages a person sees while an app connects: sign in, then allow. better-auth sends them here
@@ -41,7 +41,7 @@ const HOME = page(
 
 const ALLOW = page(
   'Connect to Bodystream',
-  `<h1><span id="app">An app</span> wants to read your data</h1>
+  `<h1><span id="app">An app</span> wants to read your data<span class="write" hidden> and save labels</span></h1>
 <p>You are signed in as <b id="who"></b>.</p>
 <p>It will be able to read:</p>
 <ul>
@@ -49,7 +49,8 @@ const ALLOW = page(
   <li>your labels</li>
   <li>your notes, when you were at the places you named, and when your phone's screen was on</li>
 </ul>
-<p>It can't change or delete anything, and it doesn't get the raw samples or which apps you use.</p>
+<p class="write" hidden>It will also be able to save labels for you, and to change and delete the ones that it saved. A label that you make or change in the app is yours, and it can't touch that.</p>
+<p>It can't change or delete anything<span class="write" hidden> else</span>, and it doesn't get the raw samples or which apps you use.</p>
 <p>It continues at <b id="where"></b>. You can disconnect it at any time on <a href="/connect" target="_blank">this server's page</a>.</p>
 <button id="allow" disabled>Allow</button>
 <button id="deny" class="quiet" disabled>Don't allow</button>`,
@@ -127,7 +128,7 @@ async function home() {
   const { connections } = await call('GET', '/v1/connections');
   const list = $('connections').querySelector('ul');
   list.replaceChildren(
-    ...connections.map(({ id, name, client }) => {
+    ...connections.map(({ id, name, client, savesLabels }) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.textContent = 'Disconnect';
@@ -136,7 +137,7 @@ async function home() {
         await call('DELETE', '/v1/connections/' + encodeURIComponent(id));
         await home();
       });
-      item.append((name ?? 'App') + ' (' + new URL(client).host + ') ', button);
+      item.append((name ?? 'App') + ' (' + new URL(client).host + (savesLabels ? ', also saves labels' : '') + ') ', button);
       return item;
     }),
   );
@@ -179,6 +180,10 @@ if ($('sign-in')) {
   await attempt(async () => {
     if (!request) throw new Error('Start in the app that you want to connect.');
     const client = query.get('client_id');
+    // An app that names nothing gets everything there is.
+    const scopes = new URLSearchParams(request).get('scope')?.split(' ');
+    for (const words of document.querySelectorAll('.write'))
+      words.hidden = scopes !== undefined && !scopes.includes('${WRITE}');
     const [signedIn, app] = await Promise.all([
       session(),
       call('GET', '/api/auth/oauth2/public-client?client_id=' + encodeURIComponent(client)),

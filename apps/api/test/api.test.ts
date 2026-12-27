@@ -251,6 +251,7 @@ describe('labels and live values', () => {
       .set({ Authorization: `Bearer ${device.token}` })
       .send({ recording: true, problem: null, values: { heart_rate: [61, 1] }, labels, ...more });
   const labels = async () => (await app.http.get('/v1/labels').set(user).expect(200)).body.labels;
+  const plain = { place: null, strength: null };
 
   beforeAll(async () => {
     user = await newUser(app, 'labels@example.com');
@@ -261,7 +262,7 @@ describe('labels and live values', () => {
     const started = { id, name: null, startsAt, endsAt: null };
     await report([started]).expect(200, { watched: false, names: [] });
     await report([started]).expect(200);
-    expect(await labels()).toEqual([started]);
+    expect(await labels()).toEqual([{ ...started, ...plain }]);
 
     await app.http
       .put(`/v1/labels/${id}`)
@@ -270,7 +271,7 @@ describe('labels and live values', () => {
       .expect(200);
     const { body } = await report([{ ...started, endsAt }]).expect(200);
     expect(body.names).toEqual(['Gym set']);
-    expect(await labels()).toEqual([{ id, name: 'Gym set', startsAt, endsAt }]);
+    expect(await labels()).toEqual([{ id, name: 'Gym set', startsAt, endsAt, ...plain }]);
   });
 
   test('what the phone changed stays, also when the watch sends the label again', async () => {
@@ -278,7 +279,7 @@ describe('labels and live values', () => {
     const change = { name: 'Walk', startsAt, endsAt: earlier };
     await app.http.put(`/v1/labels/${id}`).set(user).send(change).expect(200);
     await report([{ id, name: null, startsAt, endsAt }]).expect(200);
-    expect(await labels()).toEqual([{ id, ...change }]);
+    expect(await labels()).toEqual([{ id, ...change, ...plain }]);
 
     await app.http.delete(`/v1/labels/${id}`).set(user).expect(204);
     await report([{ id, name: 'Walk', startsAt, endsAt }]).expect(200);
@@ -603,7 +604,7 @@ describe('two people on one server', () => {
     await post(anaDevice).expect(401);
     expect((await post(benDevice).expect(200)).body.names).toEqual([]);
     const { body } = await app.http.get('/v1/labels').set(ana).expect(200);
-    expect(body.labels).toEqual([{ id, ...mine }]);
+    expect(body.labels).toEqual([{ id, ...mine, place: null, strength: null }]);
   });
 
   test("Ben can't remove Ana's watch or write into it", async () => {

@@ -240,11 +240,18 @@ The server speaks [MCP](https://modelcontextprotocol.io), so an assistant can an
 | `list_labels`     | Your labels                                                                                   |
 | `list_activity`   | Your notes, when you were at the places you named, and when the phone's screen was on         |
 
+| It can also                                  | What that does                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| `save_label`, `change_label`, `delete_label` | Saves what you told it about a time, and fixes or removes that again |
+
 The metrics are heart rate, heart rate variability, breathing rate, movement, rotation, steps, skin and ambient temperature, light, air pressure and blood oxygen. The server makes the per-minute numbers when a file arrives, and for older files after it starts.
 
 - **Missing data stays missing:** every average of a steady sensor comes with `coverage`, the share of the time that has usable data. An empty stretch is `null`, never a guess. Steps, light and temperatures arrive only now and then, so they have no coverage of their own.
 - **Movement** is the spread of the acceleration within a minute, in milli-g. **Variability** is RMSSD from the watch's own beat intervals, without jumps of more than a fifth. Trust it at rest, not while moving.
-- **It only reads.** It gets no raw samples, and not which apps you use.
+- **It gets** no raw samples, and not which apps you use.
+- **It changes only labels that it saved itself.** One that you made in the watch or phone app is out of its reach, and so is one of Claude's as soon as you change it in the app.
+- **A no counts too:** ask Claude to guess when you coughed, and answer. A yes becomes the label `Cough`, with the place on the body and the strength if you say them, and a no becomes `No cough`. A time that nobody asked about has no label.
+- **Connected before Claude could save labels?** It goes on reading. To let it save too, press **Disconnect** and **Connect** for the connector in Claude, and **Allow** again.
 - **To end it,** open `https://YOUR-SERVER/connect`, sign in and press **Disconnect**. It works at once.
 
 ## Deploy
@@ -343,13 +350,15 @@ for label in requests.get(f"{URL}/v1/labels", headers=me).json()["labels"]:
     print(label["name"], {name: len(c["t"]) for name, c in samples.items()})
 ```
 
+A connected app can save labels too, and they come out here with the rest. `Cough` has `No cough` as its opposite: someone was asked about that time and said no. Take only those as examples without it, because time without a label is time that nobody said anything about. `place` (words, like `chest`) and `strength` (1 to 10) are there if the person said them, and otherwise `null`.
+
 `GET /v1/activity` gives phone use, places and notes, oldest first, up to 5,000 at a time. It takes `kind` (`app`, `screen`, `place` or `note`), `from` and `to`.
 
 ## How it keeps data safe
 
 - **From other users:** every query takes the user from the login, never from the request. The database also refuses a block whose user doesn't own the device. `apps/api/test/api.test.ts` checks that one person can't see, change or upload into another's data.
 - **On the watch, and on a phone that records its motion:** it holds a token that can only upload, for that device only. **Remove** in the phone app ends it. The server keeps only its hash.
-- **From apps:** an app signs in with OAuth, never with your password. Its token opens only `/mcp`, which only reads, and only your data. No app can register itself: the server accepts only those in `MCP_CLIENTS`, which is Claude unless you change it. `apps/api/test/mcp.test.ts` checks this.
+- **From apps:** an app signs in with OAuth, never with your password. Its token opens only `/mcp`, and only your data. There it reads, and with your permission it saves labels and changes or deletes the ones that it saved. No app can register itself: the server accepts only those in `MCP_CLIENTS`, which is Claude unless you change it. `apps/api/test/mcp.test.ts` checks this.
 - **From loss:** samples become a file every 5 minutes, and a file leaves the watch only after the server has stored it. Without a network it keeps up to 1 GB, about two weeks. A crash loses the last minutes.
 - **What the server can see:** everything. The samples, labels, notes, app names and place names are not encrypted against whoever runs the server or the bucket.
 - **Your shape:** height, weight, age, gender and body fat are health data too. They go only to your own account, and never into a log. A SparkyFitness key stays in the phone's key store: the phone reads from SparkyFitness itself, and this server never sees the key.

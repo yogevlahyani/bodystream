@@ -41,6 +41,9 @@ export interface Label {
   startsAt: string;
   /** Null while it runs, or when nobody pressed the end. */
   endsAt: string | null;
+  /** Where on the body and how strong from 1 to 10, if a connected app saved it with the label. */
+  place?: string | null;
+  strength?: number | null;
 }
 
 async function call(path: string, method = 'GET', body?: object) {

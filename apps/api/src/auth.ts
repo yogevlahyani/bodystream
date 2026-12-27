@@ -26,8 +26,10 @@ export const MAX_PASSWORD = 128;
 /** Every file of a user is under this prefix. */
 export const userPrefix = (userId: string) => `${userId}/`;
 
-/** The only thing an app that connects can do. There is no way for it to change anything. */
+/** What an app that connects can do. An app that connected before WRITE existed only reads. */
 export const READ = 'data:read';
+/** Save labels, and change or delete those that it saved. Nothing else. */
+export const WRITE = 'labels:write';
 export const mcpUrl = (env: Env) => new URL('/mcp', env.PUBLIC_URL).href;
 
 /** How better-auth names a link that sets a new password. */
@@ -165,7 +167,7 @@ export function createAuth(
         resource: mcpUrl(env),
         loginPage: '/connect',
         consentPage: '/connect/allow',
-        scopes: [READ, 'offline_access'],
+        scopes: [READ, WRITE, 'offline_access'],
         grantTypes: ['authorization_code', 'refresh_token'],
       }),
       // An app's id is the address of a document about it. Only the apps in MCP_CLIENTS are fetched.

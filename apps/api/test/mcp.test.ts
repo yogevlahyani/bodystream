@@ -48,13 +48,16 @@ const relative = (url: string) => {
   return pathname + search;
 };
 
+const READ_ONLY = 'data:read offline_access';
+const ALL = 'data:read labels:write offline_access';
+
 function authorizeUrl(changes: Record<string, string> = {}) {
   const verifier = randomBytes(32).toString('base64url');
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: CLAUDE.client_id,
     redirect_uri: CALLBACK,
-    scope: 'data:read offline_access',
+    scope: ALL,
     state: 'some-state',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256',
@@ -65,8 +68,8 @@ function authorizeUrl(changes: Record<string, string> = {}) {
 }
 
 /** Does what a person does in the browser, up to the address that the app is sent back to. */
-async function signIn(email: string, accept = true) {
-  const { verifier, url } = authorizeUrl();
+async function signIn(email: string, accept = true, scope = ALL) {
+  const { verifier, url } = authorizeUrl({ scope });
   const start = await app.http.get(url).expect(302);
   const login = new URL(start.headers['location']!, ORIGIN);
   expect(login.pathname).toBe('/connect');
@@ -79,7 +82,8 @@ async function signIn(email: string, accept = true) {
     .map((c) => c.split(';')[0])
     .join('; ');
   let next = new URL(signedIn.body.url, ORIGIN);
-  if (next.pathname === '/connect/allow') {
+  const asked = next.pathname === '/connect/allow';
+  if (asked) {
     const { body } = await app.http
       .post('/api/auth/oauth2/consent')
       .set({ Origin: ORIGIN, Cookie: cookie })
@@ -87,7 +91,7 @@ async function signIn(email: string, accept = true) {
       .expect(200);
     next = new URL(body.url);
   }
-  return { verifier, cookie, back: next };
+  return { verifier, cookie, back: next, asked };
 }
 
 const token = (form: Record<string, string>) =>
@@ -96,8 +100,8 @@ const token = (form: Record<string, string>) =>
     .type('form')
     .send({ client_id: CLAUDE.client_id, resource: RESOURCE, ...form });
 
-async function connect(email: string) {
-  const { verifier, cookie, back } = await signIn(email);
+async function connect(email: string, scope = ALL) {
+  const { verifier, cookie, back, asked } = await signIn(email, true, scope);
   expect(back.origin + back.pathname).toBe(CALLBACK);
   expect(back.searchParams.get('state')).toBe('some-state');
   const { body } = await token({
@@ -106,7 +110,7 @@ async function connect(email: string) {
     redirect_uri: CALLBACK,
     code_verifier: verifier,
   }).expect(200);
-  return { ...(body as { access_token: string; refresh_token: string }), cookie };
+  return { ...(body as { access_token: string; refresh_token: string }), cookie, asked };
 }
 
 const mcp = (access: string, method: string, params: object = {}) =>
@@ -133,7 +137,12 @@ describe('connecting', () => {
     const refused = await app.http.post('/mcp').send({}).expect(401);
     const metadata = /resource_metadata="([^"]+)"/.exec(refused.headers['www-authenticate']!)![1]!;
     const resource = (await app.http.get(relative(metadata)).expect(200)).body;
-    expect(resource).toMatchObject({ resource: RESOURCE, scopes_supported: ['data:read'] });
+    expect(resource).toMatchObject({
+      resource: RESOURCE,
+      scopes_supported: ['data:read', 'labels:write'],
+    });
+    // Claude asks for what this names.
+    expect(refused.headers['www-authenticate']).toContain('scope="data:read labels:write"');
     const issuer = new URL(resource.authorization_servers[0]);
     const { body } = await app.http
       .get(`/.well-known/oauth-authorization-server${issuer.pathname}`)
@@ -148,7 +157,7 @@ describe('connecting', () => {
 
   test('sign in, allow, use, renew, disconnect', async () => {
     const user = await newUser(app, 'connect@example.com');
-    const { access_token, refresh_token } = await connect('connect@example.com');
+    const { access_token, refresh_token } = await connect('connect@example.com', READ_ONLY);
     const start = {
       protocolVersion: '2025-11-25',
       capabilities: {},
@@ -173,7 +182,9 @@ describe('connecting', () => {
     await mcp(renewed.access_token, 'tools/list').expect(200);
 
     const { body } = await app.http.get('/v1/connections').set(user).expect(200);
-    expect(body.connections).toMatchObject([{ name: 'Claude', client: CLAUDE.client_id }]);
+    expect(body.connections).toMatchObject([
+      { name: 'Claude', client: CLAUDE.client_id, savesLabels: false },
+    ]);
     const stranger = await newUser(app, 'stranger@example.com');
     await app.http.delete(`/v1/connections/${body.connections[0].id}`).set(stranger).expect(404);
     await mcp(renewed.access_token, 'tools/list').expect(200);
@@ -181,6 +192,39 @@ describe('connecting', () => {
     const cutOff = await mcp(renewed.access_token, 'tools/list').expect(401);
     expect(cutOff.headers['www-authenticate']).toContain('resource_metadata=');
     await token({ grant_type: 'refresh_token', refresh_token: renewed.refresh_token }).expect(400);
+  });
+
+  test('an app that only read asks again before it saves labels', async () => {
+    const user = await newUser(app, 'upgrade@example.com');
+    const names = async (access: string) =>
+      answerOf(await mcp(access, 'tools/list').expect(200)).tools.map(
+        (t: { name: string }) => t.name,
+      );
+    const label = {
+      name: 'Cough',
+      happened: true,
+      from: new Date(Date.now() - 600_000).toISOString(),
+      to: new Date(Date.now() - 300_000).toISOString(),
+      timezone: 'UTC',
+    };
+    const before = await connect('upgrade@example.com', READ_ONLY);
+    expect(await names(before.access_token)).not.toContain('save_label');
+    await mcp(before.access_token, 'tools/call', { name: 'save_label', arguments: label });
+    expect((await app.http.get('/v1/labels').set(user)).body.labels).toEqual([]);
+
+    const after = await connect('upgrade@example.com');
+    expect(after.asked).toBe(true);
+    expect(await names(after.access_token)).toEqual(
+      expect.arrayContaining(['get_status', 'save_label', 'change_label', 'delete_label']),
+    );
+    // One connection to see and to end. What it had before still only reads.
+    const { body } = await app.http.get('/v1/connections').set(user).expect(200);
+    expect(body.connections).toMatchObject([{ savesLabels: true }]);
+    const old = await token({
+      grant_type: 'refresh_token',
+      refresh_token: before.refresh_token,
+    }).expect(200);
+    expect(await names(old.body.access_token)).not.toContain('save_label');
   });
 
   test('a refresh works after the browser session is gone', async () => {
@@ -501,5 +545,153 @@ describe('asking', () => {
     app.storage.get = get;
     await app.averages.fillIn();
     expect((await ask()).whole.heart_rate.average).toBe(90);
+  });
+});
+
+describe('saving labels', () => {
+  const start = Math.floor(Date.now() / 60_000) * 60_000 - 5 * 3_600_000;
+  const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
+  const shown = (minutes: number) => at(minutes).replace('.000Z', '+00:00');
+  const cough = { name: 'Cough', happened: true, from: at(0), to: at(30), timezone: 'UTC' };
+  const none = '7b0f9a52-3f0e-4c1e-9d7e-2f4b8f0c6a99';
+  let person: Record<string, string>;
+  let claude: string;
+  let made: string;
+  const inApp = async () =>
+    (await app.http.get('/v1/labels').set(person).expect(200)).body.labels as {
+      id: string;
+      name: string;
+      startsAt: string;
+    }[];
+  const listed = async (access = claude) =>
+    (await call(access, 'list_labels', { from: at(-600), to: at(300), timezone: 'UTC' })).labels;
+
+  beforeAll(async () => {
+    person = await newUser(app, 'dora@example.com');
+    claude = (await connect('dora@example.com')).access_token;
+  });
+
+  test('says in the tools what they can do', async () => {
+    const { tools } = answerOf(await mcp(claude, 'tools/list').expect(200));
+    const hints = Object.fromEntries(
+      tools.map((t: { name: string; annotations: object }) => [t.name, t.annotations]),
+    );
+    expect(hints.list_labels).toMatchObject({ readOnlyHint: true });
+    expect(hints.save_label).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(hints.change_label).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(hints.delete_label).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+  });
+
+  test('a yes with place and strength shows in the phone app, once', async () => {
+    const answer = { ...cough, place: 'chest', strength: 3 };
+    const { saved } = await call(claude, 'save_label', answer);
+    made = saved.id;
+    const rest = { name: 'Cough', place: 'chest', strength: 3 };
+    expect(saved).toEqual({ id: made, from: shown(0), to: shown(30), ...rest });
+    const twice = await Promise.all([1, 2].map(() => call(claude, 'save_label', answer)));
+    expect(twice.map((each) => each.saved.id)).toEqual([made, made]);
+    expect(await inApp()).toEqual([{ id: made, startsAt: at(0), endsAt: at(30), ...rest }]);
+    expect(await listed()).toEqual([saved]);
+  });
+
+  test('a no gets a name of its own, and time that nobody asked about gets nothing', async () => {
+    const no = { ...cough, happened: false, from: at(30), to: at(60) };
+    expect((await call(claude, 'save_label', no)).saved.name).toBe('No cough');
+    const { labels } = await call(claude, 'get_status', { timezone: 'UTC' });
+    expect(labels).toEqual([
+      { name: 'No cough', count: 1 },
+      { name: 'Cough', count: 1 },
+    ]);
+  });
+
+  test('a time is never both, and never twice', async () => {
+    const save = (changes: object) => call(claude, 'save_label', { ...cough, ...changes });
+    expect((await save({ happened: false, from: at(10), to: at(20) })).error).toMatch(/covers/);
+    expect((await save({ name: 'cough', from: at(29), to: at(35) })).error).toMatch(/covers/);
+    expect((await save({ name: 'Sneeze', from: at(10), to: at(20) })).saved.name).toBe('Sneeze');
+    const both = await Promise.all(
+      [true, false].map((happened) => save({ name: 'Yawn', happened, from: at(10), to: at(20) })),
+    );
+    expect(both.filter(({ error }) => error)).toHaveLength(1);
+  });
+
+  test('fixes and removes what it saved', async () => {
+    const change = { id: made, ...cough, from: at(5), to: at(25), strength: 4 };
+    expect((await call(claude, 'change_label', change)).saved).toEqual({
+      id: made,
+      name: 'Cough',
+      from: shown(5),
+      to: shown(25),
+      strength: 4,
+    });
+    const onto = { ...change, from: at(25), to: at(40) };
+    expect((await call(claude, 'change_label', onto)).error).toMatch(/covers/);
+    const { saved } = await call(claude, 'save_label', { ...cough, from: at(-60), to: at(-50) });
+    expect(await call(claude, 'delete_label', { id: saved.id })).toEqual({ deleted: saved.id });
+    expect((await inApp()).map(({ id }) => id)).not.toContain(saved.id);
+    expect((await call(claude, 'delete_label', { id: saved.id })).error).toMatch(/no label/);
+  });
+
+  test("can't touch what the person made or changed in the app", async () => {
+    const own = 'aa0f9a52-3f0e-4c1e-9d7e-2f4b8f0c6a11';
+    const put = (id: string, body: object) =>
+      app.http.put(`/v1/labels/${id}`).set(person).send(body).expect(200);
+    await put(own, { name: 'Walk', startsAt: at(100), endsAt: at(120) });
+    // Moving Claude's label in the app keeps what was said about it, and takes it over.
+    await put(made, { name: 'Cough', startsAt: at(6), endsAt: at(25) });
+    expect((await inApp()).find(({ id }) => id === made)).toMatchObject({ strength: 4 });
+    const before = await inApp();
+    for (const id of [own, made, none]) {
+      const change = { ...cough, id, name: 'Run', from: at(200), to: at(210) };
+      expect((await call(claude, 'change_label', change)).error).toMatch(/no label/);
+      expect((await call(claude, 'delete_label', { id })).error).toMatch(/no label/);
+    }
+    const walk = { ...cough, name: 'Walk', from: at(100), to: at(120) };
+    expect((await call(claude, 'save_label', walk)).error).toMatch(/covers/);
+    expect(await inApp()).toEqual(before);
+    const ids = (await listed()).map((l: { name: string; id?: string }) => [l.name, !!l.id]);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        ['Walk', false],
+        ['Cough', false],
+        ['No cough', true],
+      ]),
+    );
+
+    await put(made, { name: 'Laugh', startsAt: at(6), endsAt: at(25) });
+    expect((await inApp()).find(({ id }) => id === made)).toMatchObject({ strength: null });
+  });
+
+  test("can't touch another person's labels, or those of another app", async () => {
+    const [mine] = (await listed()).filter((l: { id?: string }) => l.id);
+    await newUser(app, 'emil@example.com');
+    const emil = (await connect('emil@example.com')).access_token;
+    const remove = { id: mine.id };
+    expect((await call(emil, 'delete_label', remove)).error).toMatch(/no label/);
+    expect(await listed(emil)).toEqual([]);
+    await app.db.execute(sql`update label set app = 'another' where id = ${mine.id}`);
+    expect((await call(claude, 'delete_label', remove)).error).toMatch(/no label/);
+    expect((await inApp()).map(({ id }) => id)).toContain(mine.id);
+  });
+
+  test('refuses what makes no sense, in words the model can use', async () => {
+    const save = async (changes: object) =>
+      (await call(claude, 'save_label', { ...cough, name: 'Hiccup', ...changes })).error;
+    expect(await save({ to: at(0) })).toMatch(/after/);
+    expect(await save({ to: new Date(Date.now() + 60_000).toISOString() })).toMatch(/not over/);
+    expect(await save({ from: at(-60 * 24) })).toMatch(/longer than a day/);
+    expect(await save({ name: 'No hiccup' })).toMatch(/thing itself/);
+    expect(await save({ happened: false, strength: 2 })).toMatch(/no strength/);
+    expect(await save({ strength: 11 })).toBeTruthy();
+    expect(await save({ name: ' ' })).toBeTruthy();
+    expect(await save({ happened: undefined })).toBeTruthy();
+  });
+
+  test('disconnecting ends it, and the labels stay', async () => {
+    const before = await inApp();
+    const { body } = await app.http.get('/v1/connections').set(person).expect(200);
+    await app.http.delete(`/v1/connections/${body.connections[0].id}`).set(person).expect(204);
+    await mcp(claude, 'tools/call', { name: 'save_label', arguments: cough }).expect(401);
+    expect(await inApp()).toEqual(before);
   });
 });

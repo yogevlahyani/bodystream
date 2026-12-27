@@ -4,6 +4,7 @@ import {
   dayName,
   duration,
   labelTime,
+  labelTitle,
   lacksBodySensors,
   notRecording,
 } from '../src/format';
@@ -74,6 +75,14 @@ test('a label without an end is running, and after half a day forgotten', () => 
   expect(labelTime({ ...label, startsAt: new Date().toISOString() })).toMatch(/– now$/);
   const old = new Date(Date.now() - 13 * 3_600_000).toISOString();
   expect(labelTime({ ...label, startsAt: old })).toMatch(/, no end$/);
+});
+
+test('says what an app saved with a label', () => {
+  const label = { id: '1', name: 'Cough', startsAt: '2026-12-25T07:05:00Z', endsAt: null };
+  expect(labelTitle(label)).toBe('Cough');
+  expect(labelTitle({ ...label, place: null, strength: null })).toBe('Cough');
+  expect(labelTitle({ ...label, place: 'chest', strength: 3 })).toBe('Cough, chest, 3 of 10');
+  expect(labelTitle({ ...label, name: null })).toBe('No name yet');
 });
 
 test('warns when the watch stopped or went silent, and only then', () => {

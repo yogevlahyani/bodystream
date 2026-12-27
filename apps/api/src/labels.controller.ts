@@ -40,7 +40,14 @@ export class LabelsController {
     @Query(new ZodPipe(listQuery)) { from, to }: z.infer<typeof listQuery>,
   ) {
     const labels = await this.db
-      .select({ id: label.id, name: label.name, startsAt: label.startsAt, endsAt: label.endsAt })
+      .select({
+        id: label.id,
+        name: label.name,
+        startsAt: label.startsAt,
+        endsAt: label.endsAt,
+        place: label.place,
+        strength: label.strength,
+      })
       .from(label)
       .where(
         and(
@@ -55,7 +62,7 @@ export class LabelsController {
     return { labels };
   }
 
-  /** Makes the label, or replaces it. */
+  /** Makes the label, or replaces it. One that an app saved becomes the person's own by that. */
   @Put(':id')
   async save(
     @Who() { userId }: Caller,
@@ -67,7 +74,13 @@ export class LabelsController {
       .values({ id, userId, ...body })
       .onConflictDoUpdate({
         target: label.id,
-        set: body,
+        set: {
+          ...body,
+          app: null,
+          // They were about the old name.
+          place: sql`case when ${label.name} = excluded.name then ${label.place} end`,
+          strength: sql`case when ${label.name} = excluded.name then ${label.strength} end`,
+        },
         setWhere: and(eq(label.userId, userId), eq(label.deleted, false)),
       })
       .returning({ id: label.id });
@@ -80,7 +93,7 @@ export class LabelsController {
   async remove(@Who() { userId }: Caller, @Param('id', ParseUUIDPipe) id: string) {
     const removed = await this.db
       .update(label)
-      .set({ deleted: true, name: null })
+      .set({ deleted: true, name: null, place: null, strength: null })
       .where(and(eq(label.id, id), eq(label.userId, userId), eq(label.deleted, false)))
       .returning({ id: label.id });
     if (removed.length === 0) throw new NotFoundException();
